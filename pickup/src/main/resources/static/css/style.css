@@ -203,8 +203,6 @@ body {
     border-radius: 18px;
     padding: 50px 60px;
 
-    display: flex;
-    gap: 24px;
 }
 
 /* Each card */
@@ -237,3 +235,16 @@ body {
     color: #8a8989;
 }
 
+.features-title {
+    flex: 0 0 100%;
+    font-size: 28px;
+    font-weight: 500;
+    color: #0e0c12;
+    /* text-align: center; */
+    margin-bottom: 6px;
+}
+
+.features-cards {
+    display: flex;
+    gap: 24px;
+}
