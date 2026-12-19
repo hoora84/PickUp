@@ -285,3 +285,49 @@ body {
     color: #6c3ce9;
     font-weight: 700;
 }
+
+/* Join Section */
+.join-section {
+    width: 100%;
+    padding: 0 7% 50px;
+}
+
+.join-box {
+    width: 100%;
+    background-color: #6c48c8;
+    border-radius: 18px;
+    padding: 40px 60px;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.join-text h2 {
+    font-size: 32px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 10px;
+}
+
+.join-text p {
+    font-size: 18px;
+    color: #e2d8f8;
+}
+
+.join-btn {
+    display: inline-block;
+    padding: 14px 28px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    color: #5f44a4;
+    text-decoration: none;
+    font-size: 19px;
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+}
+
+.join-btn:hover {
+    background-color: #f4f0ff;
+}
