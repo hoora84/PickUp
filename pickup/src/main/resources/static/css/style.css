@@ -331,3 +331,28 @@ body {
 .join-btn:hover {
     background-color: #f4f0ff;
 }
+
+.about {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 60px 20px;
+  text-align: center;
+}
+.about h2 { font-size: 32px; color: #26215C; margin-bottom: 16px; }
+.about-lead { font-size: 20px; color: #3C3489; margin-bottom: 16px; }
+.about p { font-size: 16px; color: #666; line-height: 1.6; margin-bottom: 14px; }
+.about-points {
+  display: flex;
+  gap: 16px;
+  margin-top: 30px;
+  flex-wrap: wrap;
+}
+.about-points div {
+  flex: 1;
+  min-width: 180px;
+  background: #F1EFFE;
+  border-radius: 12px;
+  padding: 16px;
+}
+.about-points strong { display: block; color: #5B4EE8; font-size: 18px; margin-bottom: 4px; }
+.about-points span { font-size: 14px; color: #666; }
