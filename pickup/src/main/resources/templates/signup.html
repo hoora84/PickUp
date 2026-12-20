@@ -25,18 +25,20 @@
             <h2 class="signup-heading">Create your account</h2>
             <p class="signup-subtext">It's free and takes a minute</p>
 
-            <form class="signup-form" novalidate>
+            <form class="signup-form" method="post" th:action="@{/signup}" novalidate>
+
+                <p class="server-error" th:if="${error}" th:text="${error}"></p>
 
                 <label for="fullName">Full name</label>
-                <input type="text" id="fullName" name="fullName" placeholder="Enter your full name">
+                <input type="text" id="fullName" name="fullName" th:value="${fullName}" placeholder="Enter your full name">
                 <p class="error-text" id="fullNameError"></p>
 
                 <label for="username">username</label>
-                <input type="text" id="username" name="username" placeholder="Choose a username">
+                <input type="text" id="username" name="username" th:value="${username}" placeholder="Choose a username">
                 <p class="error-text" id="usernameError"></p>
 
                 <label for="email">Email</label>
-                <input type="email" id="email" name="email" placeholder="Enter your email">
+                <input type="email" id="email" name="email" th:value="${email}" placeholder="Enter your email">
                 <p class="error-text" id="emailError"></p>
 
                 <label for="password">Password</label>
@@ -58,12 +60,13 @@
                 </div>
                 <p class="error-text" id="passwordError"></p>
 
-                <p class="error-text" id="passwordError">Password must be at least 6 characters</p>
 
                 <div class="terms-row">
                     <input type="checkbox" id="terms" name="terms">
                     <label for="terms">I agree to the <a href="#">Terms</a> and <a href="#">Privacy</a></label>
                 </div>
+
+                <p class="error-text terms-error" id="termsError">Please agree to the Terms and Privacy to continue</p>
 
                 <button type="submit" class="create-btn">Create account</button>
 
@@ -114,12 +117,29 @@ function validateField(field) {
     return message === "";
 }
 
+const termsCheckbox = document.getElementById("terms");
+const termsError = document.getElementById("termsError");
+
 form.addEventListener("submit", function (e) {
     let valid = true;
     fields.forEach(function (f) {
         if (!validateField(f)) valid = false;
     });
+
+    termsError.classList.remove("show");
+
+    if (valid && !termsCheckbox.checked) {
+        termsError.classList.add("show");
+        valid = false;
+    }
+
     if (!valid) e.preventDefault();
+});
+
+termsCheckbox.addEventListener("change", function () {
+    if (termsCheckbox.checked) {
+        termsError.classList.remove("show");
+    }
 });
 
 fields.forEach(function (f) {

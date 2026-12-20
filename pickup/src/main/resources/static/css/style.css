@@ -615,3 +615,26 @@ body {
 .login-form input.invalid {
     border-color: #d93025;
 }
+
+.terms-error {
+    margin-top: 10px;
+    margin-bottom: 0;
+}
+
+.server-error {
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    background-color: #fdecea;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #d93025;
+}
+
+.success-message {
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    background-color: #e6f4ea;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #1e7e34;
+}

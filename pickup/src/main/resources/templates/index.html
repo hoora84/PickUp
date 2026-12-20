@@ -31,7 +31,7 @@
             </div>
 
             <div class="nav-buttons">
-                <a href="#" class="login-btn" data-open-login>Log in</a>
+                <a href="/login" class="login-btn">Log in</a>
                 <a href="/signup" class="signup-btn">Sign up</a>
             </div>
 
@@ -56,7 +56,7 @@
 
             <div class="hero-buttons">
                 <a href="/signup" class="hero-btn">Create free account</a>
-                <a href="#" class="hero-btn" data-open-login>Log in</a>
+                <a href="/login" class="hero-btn">Log in</a>
             </div>
 
 
@@ -156,78 +156,7 @@
   </div>
 </section>
 
-<!-- Login Popup -->
-<div class="modal-overlay" id="loginModal">
-    <div class="modal-box">
 
-        <button type="button" class="modal-close" id="closeLogin" aria-label="Close">&times;</button>
-
-        <h2 class="modal-title">Welcome back</h2>
-        <p class="modal-subtext">Log in to your Pickup account</p>
-
-        <form class="login-form" method="post" th:action="@{/login}" novalidate>
-
-            <label for="loginEmail">Email or username</label>
-            <input type="text" id="loginEmail" name="username" placeholder="Enter your email or username">
-            <p class="error-text" id="loginEmailError"></p>
-
-            <label for="loginPassword">Password</label>
-            <input type="password" id="loginPassword" name="password" placeholder="Enter your password">
-            <p class="error-text" id="loginPasswordError"></p>
-
-            <button type="submit" class="create-btn">Log in</button>
-
-        </form>
-
-        <p class="login-text">Don't have an account? <a href="/signup">Sign up</a></p>
-
-    </div>
-</div>
-
-<script>
-    const loginModal = document.getElementById("loginModal");
-    const loginForm = document.querySelector(".login-form");
-
-    function openLogin() { loginModal.classList.add("show"); }
-    function closeLogin() { loginModal.classList.remove("show"); }
-
-    document.querySelectorAll("[data-open-login]").forEach(function (link) {
-        link.addEventListener("click", function (e) {
-            e.preventDefault();
-            openLogin();
-        });
-    });
-
-    document.getElementById("closeLogin").addEventListener("click", closeLogin);
-
-    loginModal.addEventListener("click", function (e) {
-        if (e.target === loginModal) closeLogin();
-    });
-
-    document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeLogin();
-    });
-
-    loginForm.addEventListener("submit", function (e) {
-        const checks = [
-            { id: "loginEmail", error: "loginEmailError", msg: "Email or username is required" },
-            { id: "loginPassword", error: "loginPasswordError", msg: "Password is required" }
-        ];
-        let valid = true;
-
-        checks.forEach(function (c) {
-            const input = document.getElementById(c.id);
-            const error = document.getElementById(c.error);
-            const empty = input.value.trim() === "";
-            error.textContent = empty ? c.msg : "";
-            error.classList.toggle("show", empty);
-            input.classList.toggle("invalid", empty);
-            if (empty) valid = false;
-        });
-
-        if (!valid) e.preventDefault();
-    });
-</script>
 
 
 </body>

@@ -7,8 +7,21 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
 @Controller
 public class HomeController {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public HomeController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+}
 
      private static final Logger logger =
             LoggerFactory.getLogger(HomeController.class);
@@ -38,5 +51,56 @@ public class HomeController {
             logger.error("Error while loading signup page", e);
             throw e;
         }
+    }
+
+    @PostMapping("/signup")
+public String registerUser(@RequestParam String fullName,
+                           @RequestParam String username,
+                           @RequestParam String email,
+                           @RequestParam String password,
+                           @RequestParam(required = false) String terms,
+                           Model model) {
+
+    fullName = fullName.trim();
+    username = username.trim();
+    email = email.trim().toLowerCase();
+
+    // keep what the user typed, so they don't have to type it again
+    model.addAttribute("fullName", fullName);
+    model.addAttribute("username", username);
+    model.addAttribute("email", email);
+
+    String error = null;
+
+    if (fullName.isEmpty() || username.isEmpty() || email.isEmpty() || password.isEmpty()) {
+        error = "Please fill in all fields.";
+    } else if (password.length() < 6) {
+        error = "Password must be at least 6 characters.";
+    } else if (terms == null) {
+        error = "Please agree to the Terms and Privacy to continue.";
+    } else if (userRepository.existsByUsername(username)) {
+        error = "This username is already taken.";
+    } else if (userRepository.existsByEmail(email)) {
+        error = "This email is already registered.";
+    }
+
+    if (error != null) {
+        model.addAttribute("error", error);
+        return "signup";
+    }
+
+    User user = new User();
+    user.setFullName(fullName);
+    user.setUsername(username);
+    user.setEmail(email);
+    user.setPassword(passwordEncoder.encode(password));
+    userRepository.save(user);
+
+    return "redirect:/login?registered";
+}
+
+    @GetMapping("/login")
+    public String login() {
+    return "login";
     }
 }

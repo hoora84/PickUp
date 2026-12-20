@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Log in - Pickup</title>
+
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <div class="signup-page">
+
+        <!-- Left half (empty for now) -->
+        <div class="signup-left"></div>
+
+        <!-- Right half -->
+        <div class="signup-right">
+            <h1 class="signup-title">Pickup</h1>
+            <h2 class="signup-heading">Welcome back</h2>
+            <p class="signup-subtext">Log in to your Pickup account</p>
+
+            <form class="signup-form" id="loginForm" method="post" th:action="@{/login}" novalidate>
+
+                <label for="loginEmail">Email or username</label>
+                <input type="text" id="loginEmail" name="username" placeholder="Enter your email or username">
+                <p class="error-text" id="loginEmailError"></p>
+
+                <label for="loginPassword">Password</label>
+                <input type="password" id="loginPassword" name="password" placeholder="Enter your password">
+                <p class="error-text" id="loginPasswordError"></p>
+
+                <button type="submit" class="create-btn">Log in</button>
+
+                <p class="login-text">Don't have an account? <a href="/signup">Sign up</a></p>
+
+            </form>
+        </div>
+
+    </div>
+
+    <script>
+        const loginForm = document.getElementById("loginForm");
+
+        loginForm.addEventListener("submit", function (e) {
+            const checks = [
+                { id: "loginEmail", error: "loginEmailError", msg: "Email or username is required" },
+                { id: "loginPassword", error: "loginPasswordError", msg: "Password is required" }
+            ];
+            let valid = true;
+
+            checks.forEach(function (c) {
+                const input = document.getElementById(c.id);
+                const error = document.getElementById(c.error);
+                const empty = input.value.trim() === "";
+                error.textContent = empty ? c.msg : "";
+                error.classList.toggle("show", empty);
+                input.classList.toggle("invalid", empty);
+                if (empty) valid = false;
+            });
+
+            if (!valid) e.preventDefault();
+        });
+    </script>
+
+</body>
+</html>
