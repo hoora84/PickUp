@@ -517,3 +517,19 @@ body {
 .eye-btn .eye-closed { display: none; }
 .eye-btn.showing .eye-open { display: none; }
 .eye-btn.showing .eye-closed { display: block; }
+
+.error-text {
+    display: none;
+    margin-top: -12px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: #d93025;
+}
+
+.error-text.show {
+    display: block;
+}
+
+.signup-form input.invalid {
+    border-color: #d93025;
+}

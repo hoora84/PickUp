@@ -25,16 +25,19 @@
             <h2 class="signup-heading">Create your account</h2>
             <p class="signup-subtext">It's free and takes a minute</p>
 
-            <form class="signup-form">
+            <form class="signup-form" novalidate>
 
                 <label for="fullName">Full name</label>
                 <input type="text" id="fullName" name="fullName" placeholder="Enter your full name">
+                <p class="error-text" id="fullNameError"></p>
 
                 <label for="username">username</label>
                 <input type="text" id="username" name="username" placeholder="Choose a username">
+                <p class="error-text" id="usernameError"></p>
 
                 <label for="email">Email</label>
                 <input type="email" id="email" name="email" placeholder="Enter your email">
+                <p class="error-text" id="emailError"></p>
 
                 <label for="password">Password</label>
                 <div class="password-wrap">
@@ -53,6 +56,9 @@
                         </svg>
                     </button>
                 </div>
+                <p class="error-text" id="passwordError"></p>
+
+                <p class="error-text" id="passwordError">Password must be at least 6 characters</p>
 
                 <div class="terms-row">
                     <input type="checkbox" id="terms" name="terms">
@@ -78,6 +84,52 @@
         passwordInput.type = show ? "text" : "password";
         toggleBtn.classList.toggle("showing", show);
     });
+
+    const form = document.querySelector(".signup-form");
+
+const fields = [
+    { id: "fullName", error: "fullNameError", empty: "Full name is required" },
+    { id: "username", error: "usernameError", empty: "Username is required" },
+    { id: "email", error: "emailError", empty: "Email address is required" },
+    { id: "password", error: "passwordError", empty: "Password is required" }
+];
+
+function validateField(field) {
+    const input = document.getElementById(field.id);
+    const error = document.getElementById(field.error);
+    const value = input.value.trim();
+    let message = "";
+
+    if (value === "") {
+        message = field.empty;
+    } else if (field.id === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        message = "Please enter a valid email address";
+    } else if (field.id === "password" && input.value.length < 6) {
+        message = "Password must be at least 6 characters";
+    }
+
+    error.textContent = message;
+    error.classList.toggle("show", message !== "");
+    input.classList.toggle("invalid", message !== "");
+    return message === "";
+}
+
+form.addEventListener("submit", function (e) {
+    let valid = true;
+    fields.forEach(function (f) {
+        if (!validateField(f)) valid = false;
+    });
+    if (!valid) e.preventDefault();
+});
+
+fields.forEach(function (f) {
+    document.getElementById(f.id).addEventListener("input", function () {
+        if (document.getElementById(f.error).classList.contains("show")) {
+            validateField(f);
+        }
+    });
+});
+
 </script>
 
 </body>
