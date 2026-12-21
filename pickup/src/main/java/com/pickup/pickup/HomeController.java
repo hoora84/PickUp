@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.web.bind.annotation.PathVariable;
 
+import java.util.List;
+
 @Controller
 public class HomeController {
 
@@ -157,10 +159,17 @@ public String feed(HttpSession session, Model model) {
 }
 
 @GetMapping("/friends")
-public String friends(HttpSession session) {
-    if (session.getAttribute("userId") == null) {
+public String friends(HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
         return "redirect:/login";
     }
+
+    List<User> others = userRepository.findAll().stream()
+            .filter(u -> !u.getId().equals(userId))
+            .toList();
+
+    model.addAttribute("users", others);
     return "friends";
 }
 

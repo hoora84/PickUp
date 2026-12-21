@@ -33,5 +33,62 @@
         </div>
     </section>
 
+    <!-- Friends tabs card -->
+    <div class="friends-tabs">
+        <button type="button" class="tab active" data-tab="messages">Messages</button>
+        <button type="button" class="tab" data-tab="following">Following</button>
+        <button type="button" class="tab" data-tab="followers">Followers</button>
+        <button type="button" class="tab" data-tab="suggestions">Suggestions</button>
+    </div>
+
+    <!-- Messages -->
+<div class="tab-panel" id="panel-messages">
+    <p class="empty-text">No messages yet.</p>
+</div>
+
+<!-- Following -->
+<div class="tab-panel" id="panel-following" hidden>
+    <p class="empty-text">You are not following anyone yet.</p>
+</div>
+
+<!-- Followers -->
+<div class="tab-panel" id="panel-followers" hidden>
+    <p class="empty-text">No followers yet.</p>
+</div>
+
+<!-- Suggestions -->
+<div class="tab-panel" id="panel-suggestions" hidden>
+
+    <div class="user-grid">
+        <div class="user-card" th:each="u : ${users}">
+            <div class="user-avatar">
+                <img th:if="${u.profilePicture}" th:src="${u.profilePicture}" alt="Profile picture">
+                <span th:unless="${u.profilePicture}"
+                      th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
+            </div>
+            <span class="user-name" th:text="${u.username}">username</span>
+            <button type="button" class="follow-btn">Follow</button>
+        </div>
+    </div>
+
+    <p class="empty-text" th:if="${#lists.isEmpty(users)}">No other users yet.</p>
+</div>
+
+    <script>
+    const tabs = document.querySelectorAll(".tab");
+    const panels = document.querySelectorAll(".tab-panel");
+
+    tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            tabs.forEach(function (t) { t.classList.remove("active"); });
+            tab.classList.add("active");
+
+            panels.forEach(function (p) {
+                p.hidden = (p.id !== "panel-" + tab.dataset.tab);
+            });
+        });
+    });
+</script>
+
 </body>
 </html>
