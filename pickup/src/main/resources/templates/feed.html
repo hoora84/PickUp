@@ -40,7 +40,10 @@
 
     <!-- Left: profile card -->
     <aside class="profile-card">
-        <div class="profile-avatar" th:text="${initial}">A</div>
+        <div class="profile-avatar">
+            <img th:if="${picture}" th:src="${picture}" alt="Profile picture">
+            <span th:unless="${picture}" th:text="${initial}">A</span>
+        </div>
         <h3 class="profile-name" th:text="${fullName}">Full name</h3>
         <p class="profile-email" th:text="${email}">email</p>
 

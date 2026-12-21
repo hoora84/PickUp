@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpSession;
+import org.springframework.web.bind.annotation.PathVariable;
 
 @Controller
 public class HomeController {
@@ -150,6 +151,8 @@ public String feed(HttpSession session, Model model) {
     model.addAttribute("fullName", user.getFullName());
     model.addAttribute("email", user.getEmail());
     model.addAttribute("initial", user.getFullName().substring(0, 1).toUpperCase());
+
+    model.addAttribute("picture", user.getProfilePicture());
     return "feed";
 }
 
@@ -168,7 +171,60 @@ public String profile(HttpSession session, Model model) {
     model.addAttribute("username", user.getUsername());
     model.addAttribute("email", user.getEmail());
     model.addAttribute("initial", user.getFullName().substring(0, 1).toUpperCase());
+
+    model.addAttribute("picture", user.getProfilePicture());
+
+    model.addAttribute("isOwner", true);
     return "profile";
+}
+
+@GetMapping("/u/{username}")
+public String publicProfile(@PathVariable String username, HttpSession session, Model model) {
+    User user = userRepository.findByUsername(username).orElse(null);
+    if (user == null) {
+        return "redirect:/";
+    }
+
+    Long viewerId = (Long) session.getAttribute("userId");
+    boolean isOwner = viewerId != null && viewerId.equals(user.getId());
+
+    model.addAttribute("username", user.getUsername());
+    model.addAttribute("email", isOwner ? user.getEmail() : null);
+    model.addAttribute("initial", user.getFullName().substring(0, 1).toUpperCase());
+    model.addAttribute("picture", user.getProfilePicture());
+    model.addAttribute("isOwner", isOwner);
+    return "profile";
+}
+
+
+@PostMapping("/profile/picture")
+public String savePicture(@RequestParam String image, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return "redirect:/login";
+    }
+
+    User user = userRepository.findById(userId).orElse(null);
+    if (user != null && image.startsWith("data:image/") && image.length() < 500000) {
+        user.setProfilePicture(image);
+        userRepository.save(user);
+    }
+    return "redirect:/profile";
+}
+
+@PostMapping("/profile/picture/remove")
+public String removePicture(HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return "redirect:/login";
+    }
+
+    User user = userRepository.findById(userId).orElse(null);
+    if (user != null) {
+        user.setProfilePicture(null);
+        userRepository.save(user);
+    }
+    return "redirect:/profile";
 }
 
 @GetMapping("/logout")
