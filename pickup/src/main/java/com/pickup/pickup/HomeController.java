@@ -153,5 +153,9 @@ public String feed(HttpSession session, Model model) {
     return "feed";
 }
 
-
+@GetMapping("/logout")
+public String logout(HttpSession session) {
+    session.invalidate();
+    return "redirect:/login";
+}
 }

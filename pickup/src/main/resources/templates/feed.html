@@ -33,7 +33,6 @@
         <!-- Right side (empty for now) -->
         <div class="feed-nav-right"></div>
 
-        
 
     </nav>
 
@@ -44,6 +43,14 @@
         <div class="profile-avatar" th:text="${initial}">A</div>
         <h3 class="profile-name" th:text="${fullName}">Full name</h3>
         <p class="profile-email" th:text="${email}">email</p>
+
+        <nav class="profile-links">
+            <a href="#">My profile</a>
+            <a href="#">Friends</a>
+            <a href="#">Saved posts</a>
+            <a href="#">Settings</a>
+            <a href="/logout">Log out</a>
+        </nav>
     </aside>
 
     <!-- Centre (empty for now) -->
