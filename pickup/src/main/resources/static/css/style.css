@@ -766,3 +766,30 @@ body {
 .story-card { min-height: 130px; }
 .create-post-card { min-height: 90px; }
 .post-card { min-height: 300px; }
+
+/* Right column: follow card */
+.follow-card {
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+    padding: 20px;
+}
+
+.follow-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #000000;
+}
+
+/* Icons next to the profile card links */
+.profile-links a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.link-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
