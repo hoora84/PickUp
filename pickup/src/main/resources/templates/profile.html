@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>My profile - Pickup</title>
+
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <!-- Top navbar -->
+    <nav class="feed-navbar">
+        <div class="nav-logo">
+            <a href="/feed">Pickup</a>
+        </div>
+    </nav>
+
+    <!-- Big profile header -->
+    <header class="profile-header">
+        <div class="profile-header-avatar" th:text="${initial}">A</div>
+
+        <div class="profile-header-info">
+            <h1 class="profile-header-name" th:text="${username}">username</h1>
+            <p class="profile-header-email" th:text="${email}">email</p>
+        </div>
+    </header>
+
+</body>
+</html>

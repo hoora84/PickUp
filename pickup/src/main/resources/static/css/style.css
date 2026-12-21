@@ -793,3 +793,42 @@ body {
     height: 20px;
     flex-shrink: 0;
 }
+
+/* Profile page: big header */
+.profile-header {
+    margin: 24px 7% 0;
+    padding: 40px 60px;
+    background-color: #ffff;
+    border-radius: 18px;
+
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+
+.profile-header-avatar {
+    width: 120px;
+    height: 120px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background-color: #eee7ff;
+    color: #2f4886;
+    font-size: 52px;
+    font-weight: 700;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.profile-header-name {
+    font-size: 40px;
+    font-weight: 700;
+    color: #000000;
+}
+
+.profile-header-email {
+    font-size: 18px;
+    color: #6f6f6f;
+    margin-top: 6px;
+}

@@ -153,6 +153,24 @@ public String feed(HttpSession session, Model model) {
     return "feed";
 }
 
+@GetMapping("/profile")
+public String profile(HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return "redirect:/login";
+    }
+
+    User user = userRepository.findById(userId).orElse(null);
+    if (user == null) {
+        return "redirect:/login";
+    }
+
+    model.addAttribute("username", user.getUsername());
+    model.addAttribute("email", user.getEmail());
+    model.addAttribute("initial", user.getFullName().substring(0, 1).toUpperCase());
+    return "profile";
+}
+
 @GetMapping("/logout")
 public String logout(HttpSession session) {
     session.invalidate();
