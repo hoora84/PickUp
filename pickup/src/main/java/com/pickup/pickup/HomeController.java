@@ -17,16 +17,23 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import java.util.List;
 
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ResponseBody;
+
 @Controller
 public class HomeController {
 
     private final UserRepository userRepository;
+    private final FollowRepository followRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public HomeController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public HomeController(UserRepository userRepository,
+                          FollowRepository followRepository,
+                          PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.followRepository = followRepository;
         this.passwordEncoder = passwordEncoder;
-}
+    }
 
      private static final Logger logger =
             LoggerFactory.getLogger(HomeController.class);
@@ -165,12 +172,48 @@ public String friends(HttpSession session, Model model) {
         return "redirect:/login";
     }
 
+    List<Long> followingIds = followRepository.findByFollowerId(userId).stream()
+            .map(Follow::getFollowingId)
+            .toList();
+
     List<User> others = userRepository.findAll().stream()
             .filter(u -> !u.getId().equals(userId))
             .toList();
 
+    List<User> following = others.stream()
+            .filter(u -> followingIds.contains(u.getId()))
+            .toList();
+
+    List<Long> followerIds = followRepository.findByFollowingId(userId).stream()
+        .map(Follow::getFollowerId)
+        .toList();
+
+    List<User> followers = others.stream()
+        .filter(u -> followerIds.contains(u.getId()))
+        .toList();
+
     model.addAttribute("users", others);
+    model.addAttribute("following", following);
+    model.addAttribute("followingIds", followingIds);
+    model.addAttribute("followers", followers);
     return "friends";
+}
+
+@PostMapping("/follow/{targetId}")
+@ResponseBody
+public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null || userId.equals(targetId) || !userRepository.existsById(targetId)) {
+        return ResponseEntity.badRequest().body("error");
+    }
+
+    if (followRepository.existsByFollowerIdAndFollowingId(userId, targetId)) {
+        followRepository.deleteByFollowerIdAndFollowingId(userId, targetId);
+        return ResponseEntity.ok("unfollowed");
+    }
+
+    followRepository.save(new Follow(userId, targetId));
+    return ResponseEntity.ok("followed");
 }
 
 @GetMapping("/profile")

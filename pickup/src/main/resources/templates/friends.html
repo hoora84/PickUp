@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
 
     <title>Friends - Pickup</title>
 
@@ -48,33 +50,69 @@
 
 <!-- Following -->
 <div class="tab-panel" id="panel-following" hidden>
-    <p class="empty-text">You are not following anyone yet.</p>
-</div>
-
-<!-- Followers -->
-<div class="tab-panel" id="panel-followers" hidden>
-    <p class="empty-text">No followers yet.</p>
-</div>
-
-<!-- Suggestions -->
-<div class="tab-panel" id="panel-suggestions" hidden>
-
-    <div class="user-grid">
-        <div class="user-card" th:each="u : ${users}">
+    <div class="user-grid" id="followingGrid">
+        <div class="user-card" th:each="u : ${following}" th:attr="data-card-id=${u.id}">
             <div class="user-avatar">
                 <img th:if="${u.profilePicture}" th:src="${u.profilePicture}" alt="Profile picture">
                 <span th:unless="${u.profilePicture}"
                       th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
             </div>
             <span class="user-name" th:text="${u.username}">username</span>
-            <button type="button" class="follow-btn">Follow</button>
+            <button type="button" class="follow-btn following" th:attr="data-id=${u.id}">Following</button>
         </div>
     </div>
+    <button type="button" class="more-btn" data-grid="followingGrid" hidden>More</button>
+    <p class="empty-text" id="followingEmpty">You are not following anyone yet.</p>
+</div>
+
+<!-- Followers -->
+<div class="tab-panel" id="panel-followers" hidden>
+
+    <div class="user-grid" id="followersGrid">
+        <div class="user-card" th:each="u : ${followers}">
+            <div class="user-avatar">
+                <img th:if="${u.profilePicture}" th:src="${u.profilePicture}" alt="Profile picture">
+                <span th:unless="${u.profilePicture}"
+                      th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
+            </div>
+                <span class="user-name" th:text="${u.username}">username</span>
+                <button type="button" class="follow-btn"
+                    th:classappend="${followingIds.contains(u.id)} ? 'following'"
+                    th:attr="data-id=${u.id}"
+                    th:text="${followingIds.contains(u.id)} ? 'Following' : 'Follow'">Follow</button>
+            </div>
+        </div>
+
+        <button type="button" class="more-btn" data-grid="followersGrid" hidden>More</button>
+
+        <p class="empty-text" th:if="${#lists.isEmpty(followers)}">No followers yet.</p>
+    </div>
+
+<!-- Suggestions -->
+<div class="tab-panel" id="panel-suggestions" hidden>
+
+    <div class="user-grid" id="suggestionsGrid">
+        <div class="user-card" th:each="u : ${users}" th:attr="data-card-id=${u.id}">
+            <div class="user-avatar">
+            <img th:if="${u.profilePicture}" th:src="${u.profilePicture}" alt="Profile picture">
+            <span th:unless="${u.profilePicture}"
+              th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
+        </div>
+            <span class="user-name" th:text="${u.username}">username</span>
+            <button type="button" class="follow-btn"
+            th:classappend="${followingIds.contains(u.id)} ? 'following'"
+            th:attr="data-id=${u.id}"
+            th:text="${followingIds.contains(u.id)} ? 'Following' : 'Follow'">Follow</button>
+        </div>
+    </div>
+
+    <button type="button" class="more-btn" data-grid="suggestionsGrid" hidden>More</button>
 
     <p class="empty-text" th:if="${#lists.isEmpty(users)}">No other users yet.</p>
 </div>
 
     <script>
+    // Tabs
     const tabs = document.querySelectorAll(".tab");
     const panels = document.querySelectorAll(".tab-panel");
 
@@ -82,12 +120,94 @@
         tab.addEventListener("click", function () {
             tabs.forEach(function (t) { t.classList.remove("active"); });
             tab.classList.add("active");
-
             panels.forEach(function (p) {
                 p.hidden = (p.id !== "panel-" + tab.dataset.tab);
             });
         });
     });
+
+        // More button: show 10 people at a time
+    const PAGE_SIZE = 2;
+    const limits = {};
+
+    function applyLimit(grid) {
+        const limit = limits[grid.id] || PAGE_SIZE;
+        const cards = grid.querySelectorAll(".user-card");
+
+        cards.forEach(function (card, index) {
+            card.hidden = index >= limit;
+        });
+
+        const moreBtn = document.querySelector('.more-btn[data-grid="' + grid.id + '"]');
+        moreBtn.hidden = cards.length <= limit;
+    }
+
+    document.querySelectorAll(".user-grid").forEach(applyLimit);
+
+    document.addEventListener("click", function (e) {
+        const more = e.target.closest(".more-btn");
+        if (!more) return;
+
+        const grid = document.getElementById(more.dataset.grid);
+        limits[grid.id] = (limits[grid.id] || PAGE_SIZE) + PAGE_SIZE;
+        applyLimit(grid);
+    });
+
+    // Follow / Following
+    const csrfToken = document.querySelector('meta[name="_csrf"]').content;
+    const csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
+    const followingGrid = document.getElementById("followingGrid");
+    const followingEmpty = document.getElementById("followingEmpty");
+
+    function updateFollowingPanel() {
+    followingEmpty.hidden = followingGrid.children.length > 0;
+    applyLimit(followingGrid);
+    }
+
+    function setButtons(id, isFollowing) {
+        document.querySelectorAll('.follow-btn[data-id="' + id + '"]').forEach(function (b) {
+            b.textContent = isFollowing ? "Following" : "Follow";
+            b.classList.toggle("following", isFollowing);
+        });
+    }
+
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest(".follow-btn");
+        if (!btn) return;
+
+        const id = btn.dataset.id;
+        const headers = {};
+        headers[csrfHeader] = csrfToken;
+        btn.disabled = true;
+
+        fetch("/follow/" + id, { method: "POST", headers: headers })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                return response.text();
+            })
+            .then(function (result) {
+                if (result === "followed") {
+                    setButtons(id, true);
+                    const source = document.querySelector('#panel-suggestions .user-card[data-card-id="' + id + '"]');
+                    const copy = source.cloneNode(true);
+                    copy.querySelector(".follow-btn").disabled = false;
+                    followingGrid.appendChild(copy);
+                } else {
+                    setButtons(id, false);
+                    const card = followingGrid.querySelector('.user-card[data-card-id="' + id + '"]');
+                    if (card) card.remove();
+                }
+                updateFollowingPanel();
+            })
+            .catch(function () {
+                alert("Something went wrong. Please try again.");
+            })
+            .finally(function () {
+                btn.disabled = false;
+            });
+    });
+
+    updateFollowingPanel();
 </script>
 
 </body>
