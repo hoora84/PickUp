@@ -33,7 +33,26 @@
         <!-- Right side (empty for now) -->
         <div class="feed-nav-right"></div>
 
+        
+
     </nav>
+
+    <main class="feed-layout">
+
+    <!-- Left: profile card -->
+    <aside class="profile-card">
+        <div class="profile-avatar" th:text="${initial}">A</div>
+        <h3 class="profile-name" th:text="${fullName}">Full name</h3>
+        <p class="profile-email" th:text="${email}">email</p>
+    </aside>
+
+    <!-- Centre (empty for now) -->
+    <section class="feed-center"></section>
+
+    <!-- Right (empty for now) -->
+    <aside class="feed-right"></aside>
+
+</main>
 
 </body>
 </html>

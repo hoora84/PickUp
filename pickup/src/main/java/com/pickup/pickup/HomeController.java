@@ -12,6 +12,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import jakarta.servlet.http.HttpSession;
+
 @Controller
 public class HomeController {
 
@@ -54,12 +56,13 @@ public class HomeController {
     }
 
     @PostMapping("/signup")
-public String registerUser(@RequestParam String fullName,
+    public String registerUser(@RequestParam String fullName,
                            @RequestParam String username,
                            @RequestParam String email,
                            @RequestParam String password,
                            @RequestParam(required = false) String terms,
-                           Model model) {
+                           Model model,
+                           HttpSession session) {
 
     fullName = fullName.trim();
     username = username.trim();
@@ -96,16 +99,59 @@ public String registerUser(@RequestParam String fullName,
     user.setPassword(passwordEncoder.encode(password));
     userRepository.save(user);
 
+    session.setAttribute("userId", user.getId());
+
     return "redirect:/feed";
+
+    
 }
+
+
 
     @GetMapping("/login")
     public String login() {
     return "login";
     }
 
+    @PostMapping("/login")
+public String loginUser(@RequestParam String username,
+                        @RequestParam String password,
+                        Model model,
+                        HttpSession session) {
+
+    String login = username.trim();
+
+    User user = userRepository.findByUsername(login)
+            .or(() -> userRepository.findByEmail(login.toLowerCase()))
+            .orElse(null);
+
+    if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
+        model.addAttribute("error", "Incorrect username/email or password.");
+        model.addAttribute("username", login);
+        return "login";
+    }
+
+    session.setAttribute("userId", user.getId());
+    return "redirect:/feed";
+}
+
     @GetMapping("/feed")
-    public String feed() {
+public String feed(HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return "redirect:/login";
+    }
+
+    User user = userRepository.findById(userId).orElse(null);
+    if (user == null) {
+        return "redirect:/login";
+    }
+
+    model.addAttribute("fullName", user.getFullName());
+    model.addAttribute("email", user.getEmail());
+    model.addAttribute("initial", user.getFullName().substring(0, 1).toUpperCase());
     return "feed";
 }
+
+
 }

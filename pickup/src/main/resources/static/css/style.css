@@ -680,3 +680,49 @@ body {
     border-color: #6c3ce9;
     background-color: #ffffff;
 }
+
+/* Feed page layout: 3 columns */
+.feed-layout {
+    display: grid;
+    grid-template-columns: 240px 1fr 280px;
+    gap: 24px;
+    padding: 24px 7%;
+    align-items: start;
+}
+
+/* Left profile card */
+.profile-card {
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+    padding: 28px 20px;
+    text-align: center;
+}
+
+.profile-avatar {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 14px;
+    border-radius: 50%;
+    background-color: #6c3ce9;
+    color: #ffffff;
+    font-size: 30px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.profile-name {
+    font-size: 18px;
+    font-weight: 600;
+    color: #000000;
+}
+
+.profile-email {
+    font-size: 14px;
+    color: #8a8a8a;
+    margin-top: 4px;
+    word-break: break-all;
+}
+
