@@ -96,11 +96,16 @@ public String registerUser(@RequestParam String fullName,
     user.setPassword(passwordEncoder.encode(password));
     userRepository.save(user);
 
-    return "redirect:/login?registered";
+    return "redirect:/feed";
 }
 
     @GetMapping("/login")
     public String login() {
     return "login";
     }
+
+    @GetMapping("/feed")
+    public String feed() {
+    return "feed";
+}
 }

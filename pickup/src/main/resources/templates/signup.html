@@ -27,6 +27,8 @@
 
             <form class="signup-form" method="post" th:action="@{/signup}" novalidate>
 
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+
                 <p class="server-error" th:if="${error}" th:text="${error}"></p>
 
                 <label for="fullName">Full name</label>
