@@ -156,6 +156,14 @@ public String feed(HttpSession session, Model model) {
     return "feed";
 }
 
+@GetMapping("/friends")
+public String friends(HttpSession session) {
+    if (session.getAttribute("userId") == null) {
+        return "redirect:/login";
+    }
+    return "friends";
+}
+
 @GetMapping("/profile")
 public String profile(HttpSession session, Model model) {
     Long userId = (Long) session.getAttribute("userId");

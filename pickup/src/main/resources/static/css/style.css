@@ -1087,6 +1087,9 @@ body {
 /* About card on the profile page */
 .profile-body {
     padding: 24px 7%;
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
 }
 
 .about-card {
@@ -1108,4 +1111,59 @@ body {
     line-height: 1.6;
     color: #8a8a8a;
     margin-top: 8px;
+}
+
+/* Tabs card */
+.tabs-card {
+    flex: 1;
+    display: flex;
+    gap: 8px;
+    padding: 0 12px;
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+}
+
+.tab {
+    padding: 16px 20px;
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-size: 15px;
+    font-weight: 600;
+    color: #8a8a8a;
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.tab:hover {
+    color: #6c3ce9;
+}
+
+.tab.active {
+    color: #555555;
+    border-bottom-color: #6c3ce9;
+}
+
+/* Friends page header card */
+.friends-header {
+    margin: 24px 7% 0;
+    padding: 20px 28px;
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+
+.friends-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #000000;
+}
+
+.friends-header .search-box {
+    width: 320px;
 }

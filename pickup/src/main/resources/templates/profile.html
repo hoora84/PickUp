@@ -43,6 +43,12 @@
         <h3 class="about-title">About</h3>
         <p class="about-text">Photo lover. Weekend traveller. Coffee first.</p>
     </aside>
+
+    <div class="tabs-card">
+        <button type="button" class="tab active">Posts</button>
+        <button type="button" class="tab">Likes</button>
+        <button type="button" class="tab">Saved</button>
+    </div>
 </section>
 
 <th:block th:if="${isOwner}">
@@ -319,6 +325,16 @@
 
 </th:block>
 
+<script>
+    const tabs = document.querySelectorAll(".tab");
+
+    tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            tabs.forEach(function (t) { t.classList.remove("active"); });
+            tab.classList.add("active");
+        });
+    });
+</script>
 
 </body>
 </html>
