@@ -37,7 +37,17 @@
     </div>
 </header>
 
-    <th:block th:if="${isOwner}">
+<!-- About card -->
+<section class="profile-body">
+    <aside class="about-card">
+        <h3 class="about-title">About</h3>
+        <p class="about-text">Photo lover. Weekend traveller. Coffee first.</p>
+    </aside>
+</section>
+
+<th:block th:if="${isOwner}">
+
+    
 
     <!-- Change picture popup -->
 <div class="pic-overlay" id="picModal" hidden>

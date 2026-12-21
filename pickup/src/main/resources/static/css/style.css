@@ -1083,3 +1083,29 @@ body {
     flex: none;
     padding: 11px 18px;
 }
+
+/* About card on the profile page */
+.profile-body {
+    padding: 24px 7%;
+}
+
+.about-card {
+    width: 300px;
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+    padding: 20px;
+}
+
+.about-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #000000;
+}
+
+.about-text {
+    font-size: 15px;
+    line-height: 1.6;
+    color: #8a8a8a;
+    margin-top: 8px;
+}
