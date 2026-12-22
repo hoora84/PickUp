@@ -43,7 +43,7 @@
         <button type="button" class="tab" data-tab="suggestions">Suggestions</button>
     </div>
 
-    <!-- Messages -->
+
 <!-- Messages -->
 <div class="tab-panel" id="panel-messages">
     <div class="chat-layout">
@@ -75,7 +75,7 @@
                 </div>
                 <div class="chat-messages" id="chatMessages"></div>
                 <div class="chat-input-row">
-                    <input type="text" id="chatInput" placeholder="Type a message" maxlength="500" disabled>
+                    <input type="text" id="chatInput" placeholder="Type a message" maxlength="500">
                     <button type="button" class="chat-send" id="chatSend">Send</button>
                 </div>
             </div>
@@ -255,6 +255,10 @@
     const unread = {};
     const offline = {};
     let activeId = null;
+    let refCounter = 0;
+
+    const pendingByRef = {};
+    const pendingById = {};
 
     const chatActive = document.getElementById("chatActive");
     const chatPlaceholder = document.getElementById("chatPlaceholder");
@@ -271,11 +275,30 @@
         ws.send(toId + ":" + JSON.stringify(data));
     }
 
-    ws.onmessage = function (event) {
+        ws.onmessage = function (event) {
         const colon = event.data.indexOf(":");
         const fromId = event.data.substring(0, colon);
-        const data = JSON.parse(event.data.substring(colon + 1));
-        handleSignal(fromId, data);
+        const payload = event.data.substring(colon + 1);
+
+        if (!document.querySelector('.chat-contact[data-id="' + fromId + '"]')) return;
+
+        const kind = payload.charAt(0);
+
+        if (kind === "{") {
+            handleSignal(fromId, JSON.parse(payload));          // WebRTC set-up
+        } else if (kind === "M") {
+            addMessage(Number(fromId), "them", payload.substring(2));   // a message for me
+        } else if (kind === "A") {
+            const bar = payload.indexOf("|");                   // server saved my message
+            pendingById[payload.substring(bar + 1)] = pendingByRef[payload.substring(1, bar)];
+            delete pendingByRef[payload.substring(1, bar)];
+        } else if (kind === "D") {
+            const m = pendingById[payload.substring(2)];        // my message was delivered
+            if (m) {
+                m.state = "delivered";
+                updateState(m);
+            }
+        }
     };
 
     // 2. Helpers
@@ -286,15 +309,14 @@
         return "connecting";
     }
 
-    function refreshHeader() {
+        function refreshHeader() {
         if (activeId === null) return;
         const s = getStatus(activeId);
         chatStatus.textContent =
             s === "connected" ? "Connected" :
-            s === "offline" ? "Offline. They need the Friends page open." :
+            s === "offline" ? "Offline. Messages will be delivered when they come online." :
             "Connecting...";
         chatStatus.className = "chat-status " + s;
-        chatInput.disabled = (s !== "connected");
     }
 
     function closePeer(id) {
@@ -383,25 +405,46 @@
     }
 
     // 4. Messages on the screen
+        function updateState(m) {
+        if (m.stateEl) {
+            m.stateEl.textContent = m.state === "queued" ? "Queued" :
+                                    m.state === "delivered" ? "Delivered" : "";
+        }
+    }
+
     function drawBubble(m) {
         const div = document.createElement("div");
         div.className = "bubble " + (m.from === "me" ? "bubble-me" : "bubble-them");
-        div.textContent = m.text;
+
+        const span = document.createElement("span");
+        span.textContent = m.text;
+        div.appendChild(span);
+
+        if (m.from === "me") {
+            const state = document.createElement("small");
+            state.className = "bubble-state";
+            div.appendChild(state);
+            m.stateEl = state;
+            updateState(m);
+        }
+
         chatMessages.appendChild(div);
         chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
-    function addMessage(id, from, text) {
-        (chatLog[id] = chatLog[id] || []).push({ from: from, text: text });
+    function addMessage(id, from, text, state) {
+        const m = { from: from, text: text, state: state };
+        (chatLog[id] = chatLog[id] || []).push(m);
 
         if (id === activeId) {
-            drawBubble({ from: from, text: text });
+            drawBubble(m);
         } else if (from === "them") {
             unread[id] = (unread[id] || 0) + 1;
             const badge = document.querySelector('.chat-contact[data-id="' + id + '"] .unread-badge');
             badge.textContent = unread[id];
             badge.hidden = false;
         }
+        return m;
     }
 
     function selectContact(el) {
@@ -433,12 +476,26 @@
     });
 
     // 5. Send
+        function queueMessage(id, text) {
+        const ref = ++refCounter;
+        pendingByRef[ref] = addMessage(id, "me", text, "queued");
+        ws.send(id + ":Q" + ref + "|" + text);
+    }
+
     function sendMessage() {
         const text = chatInput.value.trim();
+        if (!text || activeId === null) return;
+
         const p = peers[activeId];
-        if (!text || !p || !p.channel || p.channel.readyState !== "open") return;
-        p.channel.send(text);
-        addMessage(activeId, "me", text);
+        if (p && p.channel && p.channel.readyState === "open") {
+            p.channel.send(text);                       // direct WebRTC
+            addMessage(activeId, "me", text);
+        } else if (ws.readyState === WebSocket.OPEN) {
+            queueMessage(activeId, text);               // queue
+        } else {
+            alert("Connection to the server was lost. Please reload the page.");
+            return;
+        }
         chatInput.value = "";
     }
 
