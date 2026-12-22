@@ -74,11 +74,23 @@
                     <span class="chat-status" id="chatStatus"></span>
                 </div>
                 <div class="chat-messages" id="chatMessages"></div>
-                <div class="chat-input-row">
-                    <input type="text" id="chatInput" placeholder="Type a message" maxlength="500">
-                    <button type="button" class="chat-send" id="chatSend">Send</button>
+                <div class="chat-attach-preview" id="attachPreview" hidden>
+                    <img id="attachThumb" alt="" hidden>
+                    <span class="attach-name" id="attachName"></span>
+                    <button type="button" class="attach-remove" id="attachRemove" aria-label="Remove attachment">&times;</button>
                 </div>
-            </div>
+                <div class="chat-input-row">
+                    <button type="button" class="chat-attach" id="chatAttach" aria-label="Attach a file" title="Attach a file">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                        </svg>
+                    </button>
+                        <input type="file" id="chatFile" hidden>
+                        <input type="text" id="chatInput" placeholder="Type a message" maxlength="500">
+                        <button type="button" class="chat-send" id="chatSend">Send</button>
+                </div>
+                </div>
         </div>
 
     </div>
@@ -163,7 +175,7 @@
     });
 
         // More button: show 10 people at a time
-    const PAGE_SIZE = 2;
+    const PAGE_SIZE = 10;
     const limits = {};
 
     function applyLimit(grid) {
@@ -278,6 +290,20 @@
     const chatInput = document.getElementById("chatInput");
     const chatSend = document.getElementById("chatSend");
 
+    const chatFile = document.getElementById("chatFile");
+    const chatAttach = document.getElementById("chatAttach");
+    const attachPreview = document.getElementById("attachPreview");
+    const attachThumb = document.getElementById("attachThumb");
+    const attachName = document.getElementById("attachName");
+    const attachRemove = document.getElementById("attachRemove");
+
+    const csrfToken = document.querySelector('meta[name="_csrf"]').content;
+    const csrfHeader = document.querySelector('meta[name="_csrf_header"]').content;
+
+    const MAX_FILE = 5 * 1024 * 1024;
+    const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+    let pendingFile = null;
+
     // 1. Connect to the signaling server
     const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
 
@@ -285,7 +311,7 @@
         ws.send(toId + ":" + JSON.stringify(data));
     }
 
-            ws.onmessage = function (event) {
+        ws.onmessage = function (event) {
         const colon = event.data.indexOf(":");
         const fromId = Number(event.data.substring(0, colon));
         const payload = event.data.substring(colon + 1);
@@ -303,7 +329,9 @@
             const bar = payload.indexOf("|");                       // they edited a message
             applyEdit(fromId, payload.substring(1, bar), payload.substring(bar + 1));
         } else if (kind === "X") {
-            applyDelete(fromId, payload.substring(1));              // they deleted a message
+            applyDelete(fromId, payload.substring(1));
+        } else if (kind === "F") {
+            refreshChat(fromId);                                    // a message with a file              // they deleted a message
         } else if (kind === "D") {
             const m = findMessage(fromId, payload.substring(1));    // my message was delivered
             if (m) {
@@ -569,6 +597,165 @@
         if (e.key === "Escape") closeDeleteModal();
     });
 
+            const FILE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    function clearAttachment() {
+        pendingFile = null;
+        chatFile.value = "";
+        attachPreview.hidden = true;
+        attachThumb.hidden = true;
+        attachThumb.removeAttribute("src");
+    }
+
+    function buildAttachment(a) {
+        const link = document.createElement("a");
+        link.href = "/attachments/" + a.id;
+        link.target = "_blank";
+        link.rel = "noopener";
+
+        if (IMAGE_TYPES.indexOf(a.type) > -1) {
+            link.className = "chat-image-link";
+            const img = document.createElement("img");
+            img.className = "chat-image";
+            img.src = "/attachments/" + a.id;
+            img.alt = a.name;
+            img.onload = function () { chatMessages.scrollTop = chatMessages.scrollHeight; };
+            link.appendChild(img);
+        } else {
+            link.className = "chat-file";
+            link.download = a.name;
+            link.innerHTML = FILE_ICON;
+
+            const info = document.createElement("span");
+            const name = document.createElement("strong");
+            name.textContent = a.name;
+            const size = document.createElement("small");
+            size.textContent = formatSize(a.size);
+            info.appendChild(name);
+            info.appendChild(size);
+            link.appendChild(info);
+        }
+        return link;
+    }
+
+    function fromServer(m) {
+        return {
+            cid: m.cid,
+            from: m.mine ? "me" : "them",
+            text: m.text,
+            state: (m.mine && !m.delivered) ? "queued" : "",
+            time: m.time,
+            edited: m.edited,
+            deleted: m.deleted,
+            attachment: m.attachmentId
+                ? { id: m.attachmentId, name: m.attachmentName, type: m.attachmentType, size: m.attachmentSize }
+                : null
+        };
+    }
+
+    // A new message with a file arrived: load the chat again
+    function refreshChat(id) {
+        if (!loaded[id]) {
+            bumpUnread(id);
+            return;
+        }
+        fetch("/messages/" + id)
+            .then(function (response) { return response.json(); })
+            .then(function (list) {
+                chatLog[id] = list.map(fromServer);
+                if (id === activeId) {
+                    chatMessages.innerHTML = "";
+                    chatLog[id].forEach(drawBubble);
+                } else {
+                    bumpUnread(id);
+                }
+            });
+    }
+
+    chatAttach.addEventListener("click", function () { chatFile.click(); });
+
+    chatFile.addEventListener("change", function () {
+        const file = chatFile.files[0];
+        if (!file) return;
+
+        if (file.size > MAX_FILE) {
+            alert("This file is too large. The limit is 5 MB.");
+            clearAttachment();
+            return;
+        }
+
+        pendingFile = file;
+        attachName.textContent = file.name + " (" + formatSize(file.size) + ")";
+
+        if (file.type.indexOf("image/") === 0) {
+            attachThumb.src = URL.createObjectURL(file);
+            attachThumb.hidden = false;
+        } else {
+            attachThumb.hidden = true;
+        }
+        attachPreview.hidden = false;
+    });
+
+    attachRemove.addEventListener("click", clearAttachment);
+
+    function sendAttachment() {
+        const id = activeId;
+        const cid = newCid();
+
+        const form = new FormData();
+        form.append("file", pendingFile);
+        form.append("caption", chatInput.value.trim());
+        form.append("cid", cid);
+
+        const headers = {};
+        headers[csrfHeader] = csrfToken;
+
+        chatSend.disabled = true;
+        chatSend.textContent = "Sending...";
+
+        fetch("/messages/" + id + "/attachment", { method: "POST", headers: headers, body: form })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                return response.json();
+            })
+            .then(function (m) {
+                addMessage(id, "me", m.text, m.delivered ? "delivered" : "queued", m.cid, {
+                    id: m.attachmentId, name: m.attachmentName,
+                    type: m.attachmentType, size: m.attachmentSize
+                });
+                chatInput.value = "";
+                clearAttachment();
+            })
+            .catch(function () {
+                alert("Could not send the file. It must be under 5 MB and not a program or script file.");
+            })
+            .finally(function () {
+                chatSend.disabled = false;
+                chatSend.textContent = "Send";
+            });
+    }
+
+    const PEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>';
+
+    const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>';
+
+    function makeIconButton(label, svg, onClick) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "icon-btn";
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+        btn.innerHTML = svg;
+        btn.addEventListener("click", onClick);
+        return btn;
+    }
+
         function drawBubble(m) {
         const div = document.createElement("div");
         div.className = "bubble " + (m.from === "me" ? "bubble-me" : "bubble-them");
@@ -581,9 +768,15 @@
             return;
         }
 
-        const span = document.createElement("span");
-        span.textContent = m.text;
-        div.appendChild(span);
+        if (m.attachment) {
+            div.appendChild(buildAttachment(m.attachment));
+        }
+
+        if (m.text) {
+            const span = document.createElement("span");
+            span.textContent = m.text;
+            div.appendChild(span);
+        }
 
         const meta = document.createElement("small");
         meta.className = "bubble-state";
@@ -598,7 +791,10 @@
 
             const icons = document.createElement("div");
             icons.className = "bubble-icons";
-            icons.appendChild(makeIconButton("Edit", PEN_ICON, function () { startEdit(m, div); }));
+
+            if (!m.attachment) {
+                icons.appendChild(makeIconButton("Edit", PEN_ICON, function () { startEdit(m, div); }));
+            }
 
             const del = makeIconButton("Delete", TRASH_ICON, function () { deleteMessage(m); });
             del.classList.add("danger");
@@ -614,21 +810,6 @@
         chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
-        const PEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>';
-
-    const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>';
-
-    function makeIconButton(label, svg, onClick) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "icon-btn";
-        btn.title = label;
-        btn.setAttribute("aria-label", label);
-        btn.innerHTML = svg;
-        btn.addEventListener("click", onClick);
-        return btn;
-    }
-
         function bumpUnread(id) {
         unread[id] = (unread[id] || 0) + 1;
         const badge = document.querySelector('.chat-contact[data-id="' + id + '"] .unread-badge');
@@ -636,7 +817,7 @@
         badge.hidden = false;
     }
 
-        function addMessage(id, from, text, state, cid) {
+        function addMessage(id, from, text, state, cid, attachment) {
         // History not loaded yet: the message is already saved, so only count it as unread
         if (!loaded[id]) {
             if (from === "them") bumpUnread(id);
@@ -644,7 +825,8 @@
         }
 
         const m = { cid: cid, from: from, text: text, state: state,
-                    time: Date.now(), edited: false, deleted: false };
+                    time: Date.now(), edited: false, deleted: false,
+                    attachment: attachment || null };
         (chatLog[id] = chatLog[id] || []).push(m);
 
         if (id === activeId) {
@@ -655,21 +837,11 @@
         return m;
     }
 
-        function loadHistory(id) {
+           function loadHistory(id) {
         fetch("/messages/" + id)
             .then(function (response) { return response.json(); })
             .then(function (list) {
-                                chatLog[id] = list.map(function (m) {
-                    return {
-                        cid: m.cid,
-                        from: m.mine ? "me" : "them",
-                        text: m.text,
-                        state: (m.mine && !m.delivered) ? "queued" : "",
-                        time: m.time,
-                        edited: m.edited,
-                        deleted: m.deleted
-                    };
-                });
+                chatLog[id] = list.map(fromServer);
                 loaded[id] = true;
 
                 if (id === activeId) {
@@ -716,7 +888,12 @@
 
     // 5. Send
 
-         function sendMessage() {
+        function sendMessage() {
+        if (pendingFile) {
+            if (activeId !== null && loaded[activeId]) sendAttachment();
+            return;
+        }
+
         const text = chatInput.value.trim();
         if (!text || activeId === null || !loaded[activeId]) return;
 

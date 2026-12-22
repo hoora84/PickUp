@@ -22,21 +22,41 @@ import org.springframework.web.bind.annotation.ResponseBody;
 
 import java.time.ZoneId;
 
+import java.io.IOException;
+import java.util.Set;
+
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
+
 @Controller
 public class HomeController {
 
-    private final UserRepository userRepository;
+        private final UserRepository userRepository;
     private final FollowRepository followRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final AttachmentRepository attachmentRepository;
+    private final SignalingHandler signalingHandler;
     private final PasswordEncoder passwordEncoder;
+
+    private static final Set<String> BLOCKED_TYPES =
+            Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
+    private static final Set<String> INLINE_IMAGES =
+            Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
 
     public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
                           ChatMessageRepository chatMessageRepository,
+                          AttachmentRepository attachmentRepository,
+                          SignalingHandler signalingHandler,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.followRepository = followRepository;
         this.chatMessageRepository = chatMessageRepository;
+        this.attachmentRepository = attachmentRepository;
+        this.signalingHandler = signalingHandler;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -227,6 +247,15 @@ public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSess
     return ResponseEntity.ok("followed");
 }
 
+private MessageDto toDto(ChatMessage m, Long userId) {
+    return new MessageDto(m.getId(), m.getClientId(), m.getSenderId().equals(userId),
+            m.getText(), m.isDelivered(),
+            m.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            m.isEdited(), m.isDeleted(),
+            m.getAttachmentId(), m.getAttachmentName(),
+            m.getAttachmentType(), m.getAttachmentSize());
+}
+
 @GetMapping("/messages/{otherId}")
 @ResponseBody
 public List<MessageDto> messages(@PathVariable Long otherId, HttpSession session) {
@@ -236,13 +265,95 @@ public List<MessageDto> messages(@PathVariable Long otherId, HttpSession session
     }
 
     return chatMessageRepository.findConversation(userId, otherId).stream()
-                                    .filter(m -> !(m.getSenderId().equals(userId) && m.isHiddenBySender()))
-                                    .map(m -> new MessageDto(m.getId(), m.getClientId(), m.getSenderId().equals(userId),
-                                     m.getText(), m.isDelivered(),
-                                     m.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                                     m.isEdited(), m.isDeleted()))
+            .filter(m -> !(m.getSenderId().equals(userId) && m.isHiddenBySender()))
+            .map(m -> toDto(m, userId))
             .toList();
 }
+
+private String cleanFileName(String original) {
+    String name = (original == null) ? "file" : original;
+    name = name.replace("\\", "/");
+    name = name.substring(name.lastIndexOf('/') + 1);
+    name = name.replaceAll("[^A-Za-z0-9._ ()-]", "_").trim();
+    if (name.isEmpty()) {
+        name = "file";
+    }
+    return name.length() > 100 ? name.substring(name.length() - 100) : name;
+}
+
+@PostMapping("/messages/{otherId}/attachment")
+@ResponseBody
+public ResponseEntity<MessageDto> sendAttachment(@PathVariable Long otherId,
+                                                 @RequestParam MultipartFile file,
+                                                 @RequestParam(defaultValue = "") String caption,
+                                                 @RequestParam String cid,
+                                                 HttpSession session) throws IOException {
+    Long userId = (Long) session.getAttribute("userId");
+    boolean allowed = userId != null
+            && (followRepository.existsByFollowerIdAndFollowingId(userId, otherId)
+                || followRepository.existsByFollowerIdAndFollowingId(otherId, userId));
+
+    caption = caption.trim();
+    if (!allowed || file.isEmpty() || file.getSize() > 5 * 1024 * 1024
+            || caption.length() > 500 || !cid.matches("[A-Za-z0-9-]{1,64}")) {
+        return ResponseEntity.badRequest().build();
+    }
+
+    String name = cleanFileName(file.getOriginalFilename());
+    String extension = name.contains(".")
+            ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : "";
+    if (BLOCKED_TYPES.contains(extension)) {
+        return ResponseEntity.badRequest().build();
+    }
+
+    String type = file.getContentType();
+    if (type == null || type.length() > 100) {
+        type = "application/octet-stream";
+    }
+
+    Attachment attachment = attachmentRepository.save(
+            new Attachment(name, type, file.getSize(), file.getBytes()));
+
+    ChatMessage message = new ChatMessage(userId, otherId, cid, caption, false);
+    message.setAttachment(attachment.getId(), name, type, file.getSize());
+    message = chatMessageRepository.save(message);
+
+    signalingHandler.pushToRecipient(message);
+
+    return ResponseEntity.ok(toDto(message, userId));
+}
+
+@GetMapping("/attachments/{id}")
+public ResponseEntity<byte[]> downloadAttachment(@PathVariable Long id, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    ChatMessage message = chatMessageRepository.findFirstByAttachmentId(id).orElse(null);
+    if (message == null || message.isDeleted()
+            || !(message.getSenderId().equals(userId) || message.getRecipientId().equals(userId))) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    Attachment attachment = attachmentRepository.findById(id).orElse(null);
+    if (attachment == null) {
+        return ResponseEntity.notFound().build();
+    }
+
+    boolean inlineImage = INLINE_IMAGES.contains(attachment.getContentType());
+    ContentDisposition disposition = (inlineImage
+            ? ContentDisposition.inline() : ContentDisposition.attachment())
+            .filename(attachment.getName()).build();
+
+    return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+            .contentType(inlineImage
+                    ? MediaType.parseMediaType(attachment.getContentType())
+                    : MediaType.APPLICATION_OCTET_STREAM)
+            .body(attachment.getData());
+}
+
 
 @GetMapping("/profile")
 public String profile(HttpSession session, Model model) {

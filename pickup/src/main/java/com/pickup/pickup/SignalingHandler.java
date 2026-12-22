@@ -18,13 +18,16 @@ public class SignalingHandler extends TextWebSocketHandler {
 
     private final Map<Long, WebSocketSession> sessions = new ConcurrentHashMap<>();
 
-    private final ChatMessageRepository messageRepository;
+        private final ChatMessageRepository messageRepository;
     private final FollowRepository followRepository;
+    private final AttachmentRepository attachmentRepository;
 
     public SignalingHandler(ChatMessageRepository messageRepository,
-                            FollowRepository followRepository) {
+                            FollowRepository followRepository,
+                            AttachmentRepository attachmentRepository) {
         this.messageRepository = messageRepository;
         this.followRepository = followRepository;
+        this.attachmentRepository = attachmentRepository;
     }
 
     private boolean send(WebSocketSession session, String text) {
@@ -48,8 +51,12 @@ public class SignalingHandler extends TextWebSocketHandler {
     }
 
     // Hand a waiting message to the recipient, mark it delivered, and tell the sender
-    private void deliver(ChatMessage m, WebSocketSession recipientSession) {
-        if (send(recipientSession, m.getSenderId() + ":M" + m.getClientId() + "|" + m.getText())) {
+        private void deliver(ChatMessage m, WebSocketSession recipientSession) {
+        String payload = (m.getAttachmentId() != null)
+                ? m.getSenderId() + ":F" + m.getClientId()
+                : m.getSenderId() + ":M" + m.getClientId() + "|" + m.getText();
+
+        if (send(recipientSession, payload)) {
             m.setDelivered(true);
             messageRepository.save(m);
             send(sessions.get(m.getSenderId()), m.getRecipientId() + ":D" + m.getClientId());
@@ -185,9 +192,21 @@ public class SignalingHandler extends TextWebSocketHandler {
             }
             m.setDeleted(true);
             m.setText("");
+            if (m.getAttachmentId() != null) {
+                attachmentRepository.deleteById(m.getAttachmentId());
+                m.clearAttachment();
+            }
             messageRepository.save(m);
             send(sessions.get(toId), fromId + ":X" + cid);
         });
+    }
+
+    // Called by the controller after a file was uploaded
+    public void pushToRecipient(ChatMessage m) {
+        WebSocketSession target = sessions.get(m.getRecipientId());
+        if (target != null && target.isOpen()) {
+            deliver(m, target);
+        }
     }
 
     @Override
