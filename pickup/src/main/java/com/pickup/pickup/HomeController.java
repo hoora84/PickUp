@@ -192,10 +192,16 @@ public String friends(HttpSession session, Model model) {
         .filter(u -> followerIds.contains(u.getId()))
         .toList();
 
+    List<User> contacts = others.stream()
+        .filter(u -> followingIds.contains(u.getId()) || followerIds.contains(u.getId()))
+        .toList();
+
     model.addAttribute("users", others);
     model.addAttribute("following", following);
     model.addAttribute("followingIds", followingIds);
     model.addAttribute("followers", followers);
+
+    model.addAttribute("contacts", contacts);
     return "friends";
 }
 

@@ -44,8 +44,44 @@
     </div>
 
     <!-- Messages -->
+<!-- Messages -->
 <div class="tab-panel" id="panel-messages">
-    <p class="empty-text">No messages yet.</p>
+    <div class="chat-layout">
+
+        <!-- Left: people you can chat with -->
+        <div class="chat-list">
+            <div class="chat-contact" th:each="u : ${contacts}"
+                 th:attr="data-id=${u.id},data-name=${u.username}">
+                <div class="user-avatar">
+                    <img th:if="${u.profilePicture}" th:src="${u.profilePicture}" alt="Profile picture">
+                    <span th:unless="${u.profilePicture}"
+                          th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
+                </div>
+                <span class="user-name" th:text="${u.username}">username</span>
+                <span class="unread-badge" hidden>0</span>
+            </div>
+
+            <p class="empty-text" th:if="${#lists.isEmpty(contacts)}">Follow people to start chatting.</p>
+        </div>
+
+        <!-- Right: the chat -->
+        <div class="chat-window">
+            <div class="chat-placeholder" id="chatPlaceholder">Select a person to start chatting</div>
+
+            <div class="chat-active" id="chatActive" hidden>
+                <div class="chat-header">
+                    <span class="chat-name" id="chatName"></span>
+                    <span class="chat-status" id="chatStatus"></span>
+                </div>
+                <div class="chat-messages" id="chatMessages"></div>
+                <div class="chat-input-row">
+                    <input type="text" id="chatInput" placeholder="Type a message" maxlength="500" disabled>
+                    <button type="button" class="chat-send" id="chatSend">Send</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
 </div>
 
 <!-- Following -->
@@ -208,6 +244,209 @@
     });
 
     updateFollowingPanel();
+</script>
+
+<script>
+(function () {
+    const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+    const peers = {};      // one connection per person
+    const chatLog = {};    // messages kept in memory
+    const unread = {};
+    const offline = {};
+    let activeId = null;
+
+    const chatActive = document.getElementById("chatActive");
+    const chatPlaceholder = document.getElementById("chatPlaceholder");
+    const chatName = document.getElementById("chatName");
+    const chatStatus = document.getElementById("chatStatus");
+    const chatMessages = document.getElementById("chatMessages");
+    const chatInput = document.getElementById("chatInput");
+    const chatSend = document.getElementById("chatSend");
+
+    // 1. Connect to the signaling server
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+
+    function signal(toId, data) {
+        ws.send(toId + ":" + JSON.stringify(data));
+    }
+
+    ws.onmessage = function (event) {
+        const colon = event.data.indexOf(":");
+        const fromId = event.data.substring(0, colon);
+        const data = JSON.parse(event.data.substring(colon + 1));
+        handleSignal(fromId, data);
+    };
+
+    // 2. Helpers
+    function getStatus(id) {
+        if (offline[id]) return "offline";
+        const p = peers[id];
+        if (p && p.channel && p.channel.readyState === "open") return "connected";
+        return "connecting";
+    }
+
+    function refreshHeader() {
+        if (activeId === null) return;
+        const s = getStatus(activeId);
+        chatStatus.textContent =
+            s === "connected" ? "Connected" :
+            s === "offline" ? "Offline. They need the Friends page open." :
+            "Connecting...";
+        chatStatus.className = "chat-status " + s;
+        chatInput.disabled = (s !== "connected");
+    }
+
+    function closePeer(id) {
+        const p = peers[id];
+        if (p) {
+            if (p.channel) p.channel.close();
+            p.pc.close();
+            delete peers[id];
+        }
+    }
+
+    function waitForIce(pc) {
+        return new Promise(function (resolve) {
+            if (pc.iceGatheringState === "complete") { resolve(); return; }
+            pc.addEventListener("icegatheringstatechange", function check() {
+                if (pc.iceGatheringState === "complete") {
+                    pc.removeEventListener("icegatheringstatechange", check);
+                    resolve();
+                }
+            });
+            setTimeout(resolve, 3000);
+        });
+    }
+
+    function createPeer(id, isCaller) {
+        closePeer(id);
+        const pc = new RTCPeerConnection(rtcConfig);
+        const peer = { pc: pc, channel: null };
+        peers[id] = peer;
+
+        pc.onconnectionstatechange = function () {
+            if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+                if (peers[id] === peer) delete peers[id];
+            }
+            if (Number(id) === activeId) refreshHeader();
+        };
+
+        if (isCaller) {
+            setupChannel(id, pc.createDataChannel("chat"));
+        } else {
+            pc.ondatachannel = function (e) { setupChannel(id, e.channel); };
+        }
+        return peer;
+    }
+
+    function setupChannel(id, channel) {
+        peers[id].channel = channel;
+        channel.onopen = function () { if (Number(id) === activeId) refreshHeader(); };
+        channel.onclose = function () { if (Number(id) === activeId) refreshHeader(); };
+        channel.onmessage = function (e) { addMessage(Number(id), "them", e.data); };
+    }
+
+    // 3. Start a chat (the person who clicks makes the first move)
+    async function connect(id) {
+        offline[id] = false;
+        if (ws.readyState !== WebSocket.OPEN) {
+            offline[id] = true;
+            refreshHeader();
+            return;
+        }
+        const peer = createPeer(id, true);
+        const offer = await peer.pc.createOffer();
+        await peer.pc.setLocalDescription(offer);
+        await waitForIce(peer.pc);
+        signal(id, { type: "offer", sdp: peer.pc.localDescription });
+    }
+
+    async function handleSignal(fromId, data) {
+        if (!document.querySelector('.chat-contact[data-id="' + fromId + '"]')) return;
+
+        if (data.type === "offline") {
+            closePeer(fromId);
+            offline[fromId] = true;
+            refreshHeader();
+        } else if (data.type === "offer") {
+            offline[fromId] = false;
+            const peer = createPeer(fromId, false);
+            await peer.pc.setRemoteDescription(data.sdp);
+            const answer = await peer.pc.createAnswer();
+            await peer.pc.setLocalDescription(answer);
+            await waitForIce(peer.pc);
+            signal(fromId, { type: "answer", sdp: peer.pc.localDescription });
+        } else if (data.type === "answer" && peers[fromId]) {
+            await peers[fromId].pc.setRemoteDescription(data.sdp);
+        }
+    }
+
+    // 4. Messages on the screen
+    function drawBubble(m) {
+        const div = document.createElement("div");
+        div.className = "bubble " + (m.from === "me" ? "bubble-me" : "bubble-them");
+        div.textContent = m.text;
+        chatMessages.appendChild(div);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function addMessage(id, from, text) {
+        (chatLog[id] = chatLog[id] || []).push({ from: from, text: text });
+
+        if (id === activeId) {
+            drawBubble({ from: from, text: text });
+        } else if (from === "them") {
+            unread[id] = (unread[id] || 0) + 1;
+            const badge = document.querySelector('.chat-contact[data-id="' + id + '"] .unread-badge');
+            badge.textContent = unread[id];
+            badge.hidden = false;
+        }
+    }
+
+    function selectContact(el) {
+        const id = Number(el.dataset.id);
+        activeId = id;
+
+        document.querySelectorAll(".chat-contact").forEach(function (c) {
+            c.classList.toggle("selected", c === el);
+        });
+
+        unread[id] = 0;
+        el.querySelector(".unread-badge").hidden = true;
+
+        chatName.textContent = el.dataset.name;
+        chatPlaceholder.hidden = true;
+        chatActive.hidden = false;
+
+        chatMessages.innerHTML = "";
+        (chatLog[id] || []).forEach(drawBubble);
+
+        const p = peers[id];
+        const alive = p && (p.pc.connectionState === "connecting" || p.pc.connectionState === "connected" || p.pc.connectionState === "new");
+        if (!alive || offline[id]) connect(id);
+        refreshHeader();
+    }
+
+    document.querySelectorAll(".chat-contact").forEach(function (el) {
+        el.addEventListener("click", function () { selectContact(el); });
+    });
+
+    // 5. Send
+    function sendMessage() {
+        const text = chatInput.value.trim();
+        const p = peers[activeId];
+        if (!text || !p || !p.channel || p.channel.readyState !== "open") return;
+        p.channel.send(text);
+        addMessage(activeId, "me", text);
+        chatInput.value = "";
+    }
+
+    chatSend.addEventListener("click", sendMessage);
+    chatInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") sendMessage();
+    });
+})();
 </script>
 
 </body>
