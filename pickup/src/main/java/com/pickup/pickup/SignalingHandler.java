@@ -3,6 +3,7 @@ package com.pickup.pickup;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -12,6 +13,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 @Component
 public class SignalingHandler extends TextWebSocketHandler {
+
+    private static final Pattern CID = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
     private final Map<Long, WebSocketSession> sessions = new ConcurrentHashMap<>();
 
@@ -46,10 +49,10 @@ public class SignalingHandler extends TextWebSocketHandler {
 
     // Hand a waiting message to the recipient, mark it delivered, and tell the sender
     private void deliver(ChatMessage m, WebSocketSession recipientSession) {
-        if (send(recipientSession, m.getSenderId() + ":M|" + m.getText())) {
+        if (send(recipientSession, m.getSenderId() + ":M" + m.getClientId() + "|" + m.getText())) {
             m.setDelivered(true);
             messageRepository.save(m);
-            send(sessions.get(m.getSenderId()), m.getRecipientId() + ":D|" + m.getId());
+            send(sessions.get(m.getSenderId()), m.getRecipientId() + ":D" + m.getClientId());
         }
     }
 
@@ -64,6 +67,9 @@ public class SignalingHandler extends TextWebSocketHandler {
 
         // Deliver everything that waited while this user was away
         for (ChatMessage m : messageRepository.findByRecipientIdAndDeliveredFalseOrderByIdAsc(userId)) {
+            if (m.isDeleted() || m.getClientId() == null) {
+                continue;
+            }
             deliver(m, session);
         }
     }
@@ -90,16 +96,45 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
 
         String data = text.substring(colon + 1);
+        char kind = data.isEmpty() ? ' ' : data.charAt(0);
 
-        // "Q<ref>|<text>": a message that must be delivered now or later
-        if (data.startsWith("Q")) {
-            queueMessage(session, fromId, toId, data);
+        // Q = queue a message, H = save a copy of a direct message, E = edit
+        if (kind == 'Q' || kind == 'H' || kind == 'E') {
+            int bar = data.indexOf('|');
+            if (bar < 2) {
+                return;
+            }
+            String cid = data.substring(1, bar);
+            String body = data.substring(bar + 1).trim();
+            if (!CID.matcher(cid).matches() || body.isEmpty() || body.length() > 500) {
+                return;
+            }
+
+            if (kind == 'Q') {
+                queueMessage(fromId, toId, cid, body);
+            } else if (kind == 'H') {
+                messageRepository.save(new ChatMessage(fromId, toId, cid, body, true));
+            } else {
+                editMessage(fromId, toId, cid, body);
+            }
             return;
         }
 
-        // "H|<text>": a copy of a message that already went directly through WebRTC
-        if (data.startsWith("H|")) {
-            saveDirectMessage(fromId, toId, data.substring(2));
+        // X = delete
+        if (kind == 'X') {
+            String cid = data.substring(1);
+            if (CID.matcher(cid).matches()) {
+                deleteMessage(fromId, toId, cid);
+            }
+            return;
+        }
+
+                // R = delete only for me
+        if (kind == 'R') {
+            String cid = data.substring(1);
+            if (CID.matcher(cid).matches()) {
+                hideForSender(fromId, toId, cid);
+            }
             return;
         }
 
@@ -112,20 +147,8 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
-    private void queueMessage(WebSocketSession session, Long fromId, Long toId, String data) {
-        int bar = data.indexOf('|');
-        if (bar < 2) {
-            return;
-        }
-
-        String ref = data.substring(1, bar);
-        String body = data.substring(bar + 1).trim();
-        if (body.isEmpty() || body.length() > 500) {
-            return;
-        }
-
-        ChatMessage saved = messageRepository.save(new ChatMessage(fromId, toId, body, false));
-        send(session, toId + ":A" + ref + "|" + saved.getId());
+    private void queueMessage(Long fromId, Long toId, String cid, String body) {
+        ChatMessage saved = messageRepository.save(new ChatMessage(fromId, toId, cid, body, false));
 
         WebSocketSession target = sessions.get(toId);
         if (target != null && target.isOpen()) {
@@ -133,12 +156,38 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
-    private void saveDirectMessage(Long fromId, Long toId, String body) {
-        body = body.trim();
-        if (body.isEmpty() || body.length() > 500) {
-            return;
-        }
-        messageRepository.save(new ChatMessage(fromId, toId, body, true));
+    private void editMessage(Long fromId, Long toId, String cid, String body) {
+        messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
+            if (m.isDeleted() || !m.getRecipientId().equals(toId)) {
+                return;
+            }
+            m.setText(body);
+            m.setEdited(true);
+            messageRepository.save(m);
+            send(sessions.get(toId), fromId + ":E" + cid + "|" + body);
+        });
+    }
+
+        private void hideForSender(Long fromId, Long toId, String cid) {
+        messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
+            if (!m.getRecipientId().equals(toId)) {
+                return;
+            }
+            m.setHiddenBySender(true);
+            messageRepository.save(m);
+        });
+    }
+
+    private void deleteMessage(Long fromId, Long toId, String cid) {
+        messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
+            if (!m.getRecipientId().equals(toId)) {
+                return;
+            }
+            m.setDeleted(true);
+            m.setText("");
+            messageRepository.save(m);
+            send(sessions.get(toId), fromId + ":X" + cid);
+        });
     }
 
     @Override

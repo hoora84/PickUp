@@ -15,18 +15,26 @@ public class ChatMessage {
     private Long senderId;
     private Long recipientId;
 
+    @Column(length = 64)
+    private String clientId;
+
     @Column(length = 1000)
     private String text;
 
     private boolean delivered;
 
+    private Boolean edited = false;
+    private Boolean deleted = false;
+    private Boolean hiddenBySender = false;
+
     private LocalDateTime createdAt = LocalDateTime.now();
 
     public ChatMessage() {}
 
-    public ChatMessage(Long senderId, Long recipientId, String text, boolean delivered) {
+    public ChatMessage(Long senderId, Long recipientId, String clientId, String text, boolean delivered) {
         this.senderId = senderId;
         this.recipientId = recipientId;
+        this.clientId = clientId;
         this.text = text;
         this.delivered = delivered;
     }
@@ -34,8 +42,22 @@ public class ChatMessage {
     public Long getId() { return id; }
     public Long getSenderId() { return senderId; }
     public Long getRecipientId() { return recipientId; }
+    public String getClientId() { return clientId; }
+
     public String getText() { return text; }
+    public void setText(String text) { this.text = text; }
+
     public boolean isDelivered() { return delivered; }
     public void setDelivered(boolean delivered) { this.delivered = delivered; }
+
+    public boolean isEdited() { return Boolean.TRUE.equals(edited); }
+    public void setEdited(boolean edited) { this.edited = edited; }
+
+    public boolean isDeleted() { return Boolean.TRUE.equals(deleted); }
+    public void setDeleted(boolean deleted) { this.deleted = deleted; }
+
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+        public boolean isHiddenBySender() { return Boolean.TRUE.equals(hiddenBySender); }
+    public void setHiddenBySender(boolean hiddenBySender) { this.hiddenBySender = hiddenBySender; }
 }

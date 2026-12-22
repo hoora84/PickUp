@@ -246,6 +246,18 @@
     updateFollowingPanel();
 </script>
 
+<!-- Delete message popup -->
+<div class="pic-overlay" id="deleteModal" hidden>
+    <div class="pic-box delete-box">
+        <h2 class="pic-title">Delete message?</h2>
+        <p class="pic-subtext">Delete for everyone removes it for both of you. Delete for me removes it only from your chat.</p>
+
+        <button type="button" class="pic-option pic-remove" id="deleteEveryone">Delete for everyone</button>
+        <button type="button" class="pic-option" id="deleteMe">Delete for me</button>
+        <button type="button" class="pic-cancel" id="deleteCancel">Cancel</button>
+    </div>
+</div>
+
 <script>
 (function () {
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -255,10 +267,6 @@
     const unread = {};
     const offline = {};
     let activeId = null;
-    let refCounter = 0;
-
-    const pendingByRef = {};
-    const pendingById = {};
 
     const loaded = {};     // chats whose saved history is already on the page
 
@@ -277,9 +285,9 @@
         ws.send(toId + ":" + JSON.stringify(data));
     }
 
-        ws.onmessage = function (event) {
+            ws.onmessage = function (event) {
         const colon = event.data.indexOf(":");
-        const fromId = event.data.substring(0, colon);
+        const fromId = Number(event.data.substring(0, colon));
         const payload = event.data.substring(colon + 1);
 
         if (!document.querySelector('.chat-contact[data-id="' + fromId + '"]')) return;
@@ -287,15 +295,17 @@
         const kind = payload.charAt(0);
 
         if (kind === "{") {
-            handleSignal(fromId, JSON.parse(payload));          // WebRTC set-up
+            handleSignal(fromId, JSON.parse(payload));              // WebRTC set-up
         } else if (kind === "M") {
-            addMessage(Number(fromId), "them", payload.substring(2));   // a message for me
-        } else if (kind === "A") {
-            const bar = payload.indexOf("|");                   // server saved my message
-            pendingById[payload.substring(bar + 1)] = pendingByRef[payload.substring(1, bar)];
-            delete pendingByRef[payload.substring(1, bar)];
+            const bar = payload.indexOf("|");                       // a new message for me
+            addMessage(fromId, "them", payload.substring(bar + 1), "", payload.substring(1, bar));
+        } else if (kind === "E") {
+            const bar = payload.indexOf("|");                       // they edited a message
+            applyEdit(fromId, payload.substring(1, bar), payload.substring(bar + 1));
+        } else if (kind === "X") {
+            applyDelete(fromId, payload.substring(1));              // they deleted a message
         } else if (kind === "D") {
-            const m = pendingById[payload.substring(2)];        // my message was delivered
+            const m = findMessage(fromId, payload.substring(1));    // my message was delivered
             if (m) {
                 m.state = "delivered";
                 updateState(m);
@@ -368,7 +378,10 @@
         peers[id].channel = channel;
         channel.onopen = function () { if (Number(id) === activeId) refreshHeader(); };
         channel.onclose = function () { if (Number(id) === activeId) refreshHeader(); };
-        channel.onmessage = function (e) { addMessage(Number(id), "them", e.data); };
+        channel.onmessage = function (e) {
+        const data = JSON.parse(e.data);
+        addMessage(Number(id), "them", data.text, "", data.cid);
+        };
     }
 
     // 3. Start a chat (the person who clicks makes the first move)
@@ -414,16 +427,159 @@
         return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + time;
     }
 
-    function updateState(m) {
-        if (!m.metaEl) return;
-        const label = m.state === "queued" ? " \u00b7 Queued" :
-                      m.state === "delivered" ? " \u00b7 Delivered" : "";
-        m.metaEl.textContent = formatTime(m.time) + label;
+        function newCid() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        return Date.now().toString(36) + Math.random().toString(36).slice(2);
     }
 
-    function drawBubble(m) {
+    function findMessage(id, cid) {
+        return (chatLog[id] || []).find(function (m) { return m.cid === cid; });
+    }
+
+    function redraw(id) {
+        if (id !== activeId) return;
+        const top = chatMessages.scrollTop;
+        chatMessages.innerHTML = "";
+        (chatLog[id] || []).forEach(drawBubble);
+        chatMessages.scrollTop = top;
+    }
+
+    function applyEdit(id, cid, text) {
+        const m = findMessage(id, cid);
+        if (!m) return;
+        m.text = text;
+        m.edited = true;
+        redraw(id);
+    }
+
+    function applyDelete(id, cid) {
+        const m = findMessage(id, cid);
+        if (!m) return;
+        m.deleted = true;
+        m.text = "";
+        redraw(id);
+    }
+
+    function updateState(m) {
+        if (!m.metaEl) return;
+        let label = formatTime(m.time);
+        if (m.edited) label += " \u00b7 Edited";
+        if (m.state === "queued") label += " \u00b7 Queued";
+        if (m.state === "delivered") label += " \u00b7 Delivered";
+        m.metaEl.textContent = label;
+    }
+
+    function startEdit(m, div) {
+        div.innerHTML = "";
+        div.parentElement.classList.add("editing");
+
+        const row = document.createElement("div");
+        row.className = "edit-row";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.maxLength = 500;
+        input.value = m.text;
+
+        const save = document.createElement("button");
+        save.type = "button";
+        save.className = "edit-save";
+        save.textContent = "Save";
+
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "edit-cancel";
+        cancel.textContent = "Cancel";
+
+        save.addEventListener("click", function () {
+            const text = input.value.trim();
+            if (!text) return;
+            if (text !== m.text) {
+                if (ws.readyState !== WebSocket.OPEN) {
+                    alert("Connection to the server was lost. Please reload the page.");
+                    return;
+                }
+                ws.send(activeId + ":E" + m.cid + "|" + text);
+                m.text = text;
+                m.edited = true;
+            }
+            redraw(activeId);
+        });
+
+        cancel.addEventListener("click", function () { redraw(activeId); });
+
+        input.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") save.click();
+            if (e.key === "Escape") cancel.click();
+        });
+
+        row.appendChild(input);
+        row.appendChild(save);
+        row.appendChild(cancel);
+        div.appendChild(row);
+        input.focus();
+    }
+
+    const deleteModal = document.getElementById("deleteModal");
+    let messageToDelete = null;
+
+    function deleteMessage(m) {
+        messageToDelete = m;
+        deleteModal.hidden = false;
+    }
+
+    function closeDeleteModal() {
+        deleteModal.hidden = true;
+        messageToDelete = null;
+    }
+
+    function removeMessage(everyone) {
+        const m = messageToDelete;
+        if (!m) return;
+
+        if (ws.readyState !== WebSocket.OPEN) {
+            alert("Connection to the server was lost. Please reload the page.");
+            return;
+        }
+
+        if (everyone) {
+            ws.send(activeId + ":X" + m.cid);
+            m.deleted = true;
+            m.text = "";
+        } else {
+            ws.send(activeId + ":R" + m.cid);
+            const log = chatLog[activeId];
+            const index = log.indexOf(m);
+            if (index > -1) log.splice(index, 1);
+        }
+
+        closeDeleteModal();
+        redraw(activeId);
+    }
+
+    document.getElementById("deleteEveryone").addEventListener("click", function () { removeMessage(true); });
+    document.getElementById("deleteMe").addEventListener("click", function () { removeMessage(false); });
+    document.getElementById("deleteCancel").addEventListener("click", closeDeleteModal);
+
+    deleteModal.addEventListener("click", function (e) {
+        if (e.target === deleteModal) closeDeleteModal();
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeDeleteModal();
+    });
+
+        function drawBubble(m) {
         const div = document.createElement("div");
         div.className = "bubble " + (m.from === "me" ? "bubble-me" : "bubble-them");
+
+        if (m.deleted) {
+            div.classList.add("bubble-deleted");
+            div.textContent = "This message was deleted";
+            chatMessages.appendChild(div);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return;
+        }
 
         const span = document.createElement("span");
         span.textContent = m.text;
@@ -435,8 +591,42 @@
         m.metaEl = meta;
         updateState(m);
 
-        chatMessages.appendChild(div);
+        if (m.from === "me" && m.cid) {
+            // My own message: the pen and bin icons appear beside it on hover
+            const row = document.createElement("div");
+            row.className = "bubble-row";
+
+            const icons = document.createElement("div");
+            icons.className = "bubble-icons";
+            icons.appendChild(makeIconButton("Edit", PEN_ICON, function () { startEdit(m, div); }));
+
+            const del = makeIconButton("Delete", TRASH_ICON, function () { deleteMessage(m); });
+            del.classList.add("danger");
+            icons.appendChild(del);
+
+            row.appendChild(icons);
+            row.appendChild(div);
+            chatMessages.appendChild(row);
+        } else {
+            chatMessages.appendChild(div);
+        }
+
         chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+        const PEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>';
+
+    const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>';
+
+    function makeIconButton(label, svg, onClick) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "icon-btn";
+        btn.title = label;
+        btn.setAttribute("aria-label", label);
+        btn.innerHTML = svg;
+        btn.addEventListener("click", onClick);
+        return btn;
     }
 
         function bumpUnread(id) {
@@ -446,14 +636,15 @@
         badge.hidden = false;
     }
 
-    function addMessage(id, from, text, state) {
+        function addMessage(id, from, text, state, cid) {
         // History not loaded yet: the message is already saved, so only count it as unread
         if (!loaded[id]) {
             if (from === "them") bumpUnread(id);
             return null;
         }
 
-        const m = { from: from, text: text, state: state, time: Date.now() };
+        const m = { cid: cid, from: from, text: text, state: state,
+                    time: Date.now(), edited: false, deleted: false };
         (chatLog[id] = chatLog[id] || []).push(m);
 
         if (id === activeId) {
@@ -468,12 +659,15 @@
         fetch("/messages/" + id)
             .then(function (response) { return response.json(); })
             .then(function (list) {
-                chatLog[id] = list.map(function (m) {
-                                        return {
+                                chatLog[id] = list.map(function (m) {
+                    return {
+                        cid: m.cid,
                         from: m.mine ? "me" : "them",
                         text: m.text,
                         state: (m.mine && !m.delivered) ? "queued" : "",
-                        time: m.time
+                        time: m.time,
+                        edited: m.edited,
+                        deleted: m.deleted
                     };
                 });
                 loaded[id] = true;
@@ -521,28 +715,26 @@
     });
 
     // 5. Send
-        function queueMessage(id, text) {
-        const ref = ++refCounter;
-        pendingByRef[ref] = addMessage(id, "me", text, "queued");
-        ws.send(id + ":Q" + ref + "|" + text);
-    }
 
-        function sendMessage() {
+         function sendMessage() {
         const text = chatInput.value.trim();
         if (!text || activeId === null || !loaded[activeId]) return;
 
-        const p = peers[activeId];
-        if (p && p.channel && p.channel.readyState === "open") {
-            p.channel.send(text);                       // direct WebRTC
-            addMessage(activeId, "me", text);
-            if (ws.readyState === WebSocket.OPEN) {
-                ws.send(activeId + ":H|" + text);       // save a copy in the history
-            }
-        } else if (ws.readyState === WebSocket.OPEN) {
-            queueMessage(activeId, text);               // queue (also saved)
-        } else {
+        if (ws.readyState !== WebSocket.OPEN) {
             alert("Connection to the server was lost. Please reload the page.");
             return;
+        }
+
+        const cid = newCid();
+        const p = peers[activeId];
+
+        if (p && p.channel && p.channel.readyState === "open") {
+            p.channel.send(JSON.stringify({ cid: cid, text: text }));   // direct WebRTC
+            addMessage(activeId, "me", text, "", cid);
+            ws.send(activeId + ":H" + cid + "|" + text);                // save a copy
+        } else {
+            addMessage(activeId, "me", text, "queued", cid);
+            ws.send(activeId + ":Q" + cid + "|" + text);                // queue
         }
         chatInput.value = "";
     }

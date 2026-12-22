@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.Optional;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
@@ -15,4 +16,5 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
          + "or (m.senderId = :b and m.recipientId = :a) "
          + "order by m.id asc")
     List<ChatMessage> findConversation(@Param("a") Long a, @Param("b") Long b);
+    Optional<ChatMessage> findFirstByClientIdAndSenderId(String clientId, Long senderId);
 }

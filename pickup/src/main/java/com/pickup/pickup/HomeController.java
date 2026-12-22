@@ -236,9 +236,11 @@ public List<MessageDto> messages(@PathVariable Long otherId, HttpSession session
     }
 
     return chatMessageRepository.findConversation(userId, otherId).stream()
-                        .map(m -> new MessageDto(m.getId(), m.getSenderId().equals(userId),
+                                    .filter(m -> !(m.getSenderId().equals(userId) && m.isHiddenBySender()))
+                                    .map(m -> new MessageDto(m.getId(), m.getClientId(), m.getSenderId().equals(userId),
                                      m.getText(), m.isDelivered(),
-                                     m.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+                                     m.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                                     m.isEdited(), m.isDeleted()))
             .toList();
 }
 
