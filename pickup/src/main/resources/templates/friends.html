@@ -311,7 +311,7 @@
         return "connecting";
     }
 
-        function refreshHeader() {
+    function refreshHeader() {
         if (activeId === null) return;
         const s = getStatus(activeId);
         chatStatus.textContent =
@@ -406,12 +406,19 @@
         }
     }
 
-    // 4. Messages on the screen
-        function updateState(m) {
-        if (m.stateEl) {
-            m.stateEl.textContent = m.state === "queued" ? "Queued" :
-                                    m.state === "delivered" ? "Delivered" : "";
-        }
+    
+        function formatTime(ms) {
+        const d = new Date(ms);
+        const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        if (d.toDateString() === new Date().toDateString()) return time;
+        return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + time;
+    }
+
+    function updateState(m) {
+        if (!m.metaEl) return;
+        const label = m.state === "queued" ? " \u00b7 Queued" :
+                      m.state === "delivered" ? " \u00b7 Delivered" : "";
+        m.metaEl.textContent = formatTime(m.time) + label;
     }
 
     function drawBubble(m) {
@@ -422,13 +429,11 @@
         span.textContent = m.text;
         div.appendChild(span);
 
-        if (m.from === "me") {
-            const state = document.createElement("small");
-            state.className = "bubble-state";
-            div.appendChild(state);
-            m.stateEl = state;
-            updateState(m);
-        }
+        const meta = document.createElement("small");
+        meta.className = "bubble-state";
+        div.appendChild(meta);
+        m.metaEl = meta;
+        updateState(m);
 
         chatMessages.appendChild(div);
         chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -448,7 +453,7 @@
             return null;
         }
 
-        const m = { from: from, text: text, state: state };
+        const m = { from: from, text: text, state: state, time: Date.now() };
         (chatLog[id] = chatLog[id] || []).push(m);
 
         if (id === activeId) {
@@ -464,10 +469,11 @@
             .then(function (response) { return response.json(); })
             .then(function (list) {
                 chatLog[id] = list.map(function (m) {
-                    return {
+                                        return {
                         from: m.mine ? "me" : "them",
                         text: m.text,
-                        state: (m.mine && !m.delivered) ? "queued" : ""
+                        state: (m.mine && !m.delivered) ? "queued" : "",
+                        time: m.time
                     };
                 });
                 loaded[id] = true;

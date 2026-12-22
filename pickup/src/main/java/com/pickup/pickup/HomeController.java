@@ -20,6 +20,8 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ResponseBody;
 
+import java.time.ZoneId;
+
 @Controller
 public class HomeController {
 
@@ -234,8 +236,9 @@ public List<MessageDto> messages(@PathVariable Long otherId, HttpSession session
     }
 
     return chatMessageRepository.findConversation(userId, otherId).stream()
-            .map(m -> new MessageDto(m.getId(), m.getSenderId().equals(userId),
-                                     m.getText(), m.isDelivered()))
+                        .map(m -> new MessageDto(m.getId(), m.getSenderId().equals(userId),
+                                     m.getText(), m.isDelivered(),
+                                     m.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))
             .toList();
 }
 
