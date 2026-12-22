@@ -15,10 +15,10 @@ public class SignalingHandler extends TextWebSocketHandler {
 
     private final Map<Long, WebSocketSession> sessions = new ConcurrentHashMap<>();
 
-    private final QueuedMessageRepository messageRepository;
+    private final ChatMessageRepository messageRepository;
     private final FollowRepository followRepository;
 
-    public SignalingHandler(QueuedMessageRepository messageRepository,
+    public SignalingHandler(ChatMessageRepository messageRepository,
                             FollowRepository followRepository) {
         this.messageRepository = messageRepository;
         this.followRepository = followRepository;
@@ -44,11 +44,12 @@ public class SignalingHandler extends TextWebSocketHandler {
                 || followRepository.existsByFollowerIdAndFollowingId(b, a);
     }
 
-    // Hand a queued message to the recipient, tell the sender, then remove it from the queue
-    private void deliver(QueuedMessage m, WebSocketSession recipientSession) {
+    // Hand a waiting message to the recipient, mark it delivered, and tell the sender
+    private void deliver(ChatMessage m, WebSocketSession recipientSession) {
         if (send(recipientSession, m.getSenderId() + ":M|" + m.getText())) {
+            m.setDelivered(true);
+            messageRepository.save(m);
             send(sessions.get(m.getSenderId()), m.getRecipientId() + ":D|" + m.getId());
-            messageRepository.delete(m);
         }
     }
 
@@ -61,8 +62,8 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
         sessions.put(userId, session);
 
-        // Deliver everything that waited in the queue while this user was away
-        for (QueuedMessage m : messageRepository.findByRecipientIdOrderByIdAsc(userId)) {
+        // Deliver everything that waited while this user was away
+        for (ChatMessage m : messageRepository.findByRecipientIdAndDeliveredFalseOrderByIdAsc(userId)) {
             deliver(m, session);
         }
     }
@@ -90,9 +91,15 @@ public class SignalingHandler extends TextWebSocketHandler {
 
         String data = text.substring(colon + 1);
 
-        // A chat message that must be delivered now or later: "Q<ref>|<text>"
+        // "Q<ref>|<text>": a message that must be delivered now or later
         if (data.startsWith("Q")) {
             queueMessage(session, fromId, toId, data);
+            return;
+        }
+
+        // "H|<text>": a copy of a message that already went directly through WebRTC
+        if (data.startsWith("H|")) {
+            saveDirectMessage(fromId, toId, data.substring(2));
             return;
         }
 
@@ -117,13 +124,21 @@ public class SignalingHandler extends TextWebSocketHandler {
             return;
         }
 
-        QueuedMessage saved = messageRepository.save(new QueuedMessage(fromId, toId, body));
+        ChatMessage saved = messageRepository.save(new ChatMessage(fromId, toId, body, false));
         send(session, toId + ":A" + ref + "|" + saved.getId());
 
         WebSocketSession target = sessions.get(toId);
         if (target != null && target.isOpen()) {
             deliver(saved, target);
         }
+    }
+
+    private void saveDirectMessage(Long fromId, Long toId, String body) {
+        body = body.trim();
+        if (body.isEmpty() || body.length() > 500) {
+            return;
+        }
+        messageRepository.save(new ChatMessage(fromId, toId, body, true));
     }
 
     @Override

@@ -260,6 +260,8 @@
     const pendingByRef = {};
     const pendingById = {};
 
+    const loaded = {};     // chats whose saved history is already on the page
+
     const chatActive = document.getElementById("chatActive");
     const chatPlaceholder = document.getElementById("chatPlaceholder");
     const chatName = document.getElementById("chatName");
@@ -432,19 +434,52 @@
         chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
+        function bumpUnread(id) {
+        unread[id] = (unread[id] || 0) + 1;
+        const badge = document.querySelector('.chat-contact[data-id="' + id + '"] .unread-badge');
+        badge.textContent = unread[id];
+        badge.hidden = false;
+    }
+
     function addMessage(id, from, text, state) {
+        // History not loaded yet: the message is already saved, so only count it as unread
+        if (!loaded[id]) {
+            if (from === "them") bumpUnread(id);
+            return null;
+        }
+
         const m = { from: from, text: text, state: state };
         (chatLog[id] = chatLog[id] || []).push(m);
 
         if (id === activeId) {
             drawBubble(m);
         } else if (from === "them") {
-            unread[id] = (unread[id] || 0) + 1;
-            const badge = document.querySelector('.chat-contact[data-id="' + id + '"] .unread-badge');
-            badge.textContent = unread[id];
-            badge.hidden = false;
+            bumpUnread(id);
         }
         return m;
+    }
+
+        function loadHistory(id) {
+        fetch("/messages/" + id)
+            .then(function (response) { return response.json(); })
+            .then(function (list) {
+                chatLog[id] = list.map(function (m) {
+                    return {
+                        from: m.mine ? "me" : "them",
+                        text: m.text,
+                        state: (m.mine && !m.delivered) ? "queued" : ""
+                    };
+                });
+                loaded[id] = true;
+
+                if (id === activeId) {
+                    chatMessages.innerHTML = "";
+                    chatLog[id].forEach(drawBubble);
+                }
+            })
+            .catch(function () {
+                chatStatus.textContent = "Could not load the chat history.";
+            });
     }
 
     function selectContact(el) {
@@ -463,7 +498,11 @@
         chatActive.hidden = false;
 
         chatMessages.innerHTML = "";
-        (chatLog[id] || []).forEach(drawBubble);
+        if (loaded[id]) {
+            chatLog[id].forEach(drawBubble);
+        } else {
+            loadHistory(id);
+        }
 
         const p = peers[id];
         const alive = p && (p.pc.connectionState === "connecting" || p.pc.connectionState === "connected" || p.pc.connectionState === "new");
@@ -482,16 +521,19 @@
         ws.send(id + ":Q" + ref + "|" + text);
     }
 
-    function sendMessage() {
+        function sendMessage() {
         const text = chatInput.value.trim();
-        if (!text || activeId === null) return;
+        if (!text || activeId === null || !loaded[activeId]) return;
 
         const p = peers[activeId];
         if (p && p.channel && p.channel.readyState === "open") {
             p.channel.send(text);                       // direct WebRTC
             addMessage(activeId, "me", text);
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(activeId + ":H|" + text);       // save a copy in the history
+            }
         } else if (ws.readyState === WebSocket.OPEN) {
-            queueMessage(activeId, text);               // queue
+            queueMessage(activeId, text);               // queue (also saved)
         } else {
             alert("Connection to the server was lost. Please reload the page.");
             return;

@@ -1,0 +1,18 @@
+package com.pickup.pickup;
+
+import java.util.List;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
+
+    List<ChatMessage> findByRecipientIdAndDeliveredFalseOrderByIdAsc(Long recipientId);
+
+    @Query("select m from ChatMessage m "
+         + "where (m.senderId = :a and m.recipientId = :b) "
+         + "or (m.senderId = :b and m.recipientId = :a) "
+         + "order by m.id asc")
+    List<ChatMessage> findConversation(@Param("a") Long a, @Param("b") Long b);
+}

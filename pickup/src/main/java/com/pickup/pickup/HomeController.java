@@ -25,13 +25,16 @@ public class HomeController {
 
     private final UserRepository userRepository;
     private final FollowRepository followRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final PasswordEncoder passwordEncoder;
 
     public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
+                          ChatMessageRepository chatMessageRepository,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.followRepository = followRepository;
+        this.chatMessageRepository = chatMessageRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -220,6 +223,20 @@ public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSess
 
     followRepository.save(new Follow(userId, targetId));
     return ResponseEntity.ok("followed");
+}
+
+@GetMapping("/messages/{otherId}")
+@ResponseBody
+public List<MessageDto> messages(@PathVariable Long otherId, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return List.of();
+    }
+
+    return chatMessageRepository.findConversation(userId, otherId).stream()
+            .map(m -> new MessageDto(m.getId(), m.getSenderId().equals(userId),
+                                     m.getText(), m.isDelivered()))
+            .toList();
 }
 
 @GetMapping("/profile")
