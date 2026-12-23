@@ -295,6 +295,8 @@
     const chatMessages = document.getElementById("chatMessages");
     const chatInput = document.getElementById("chatInput");
     const chatSend = document.getElementById("chatSend");
+    const chatLocked = document.getElementById("chatLocked");
+    const chatInputRow = document.getElementById("chatInputRow");
 
     const chatFile = document.getElementById("chatFile");
     const chatAttach = document.getElementById("chatAttach");
@@ -329,7 +331,7 @@
             if (payload.charAt(1) === "1") {
                 addContact(fromId);
             } else {
-                removeContact(fromId);
+                setMutual(fromId, false);
             }
             return;
         }
@@ -372,6 +374,11 @@
 
     function refreshHeader() {
         if (activeId === null) return;
+        if (!isMutual(activeId)) {
+            chatStatus.textContent = "Messaging is off";
+            chatStatus.className = "chat-status offline";
+            return;
+        }
         const s = getStatus(activeId);
         chatStatus.textContent =
             s === "connected" ? "Connected" :
@@ -906,8 +913,11 @@
         }
     }
 
-    function addContact(id) {
-        if (document.querySelector('.chat-contact[data-id="' + id + '"]')) return;
+        function addContact(id) {
+        if (document.querySelector('.chat-contact[data-id="' + id + '"]')) {
+            setMutual(id, true);
+            return;
+        }
 
         // Take the picture and name from the person's card in Suggestions
         const card = document.querySelector('#panel-suggestions .user-card[data-card-id="' + id + '"]');
@@ -919,6 +929,8 @@
         el.className = "chat-contact";
         el.dataset.id = id;
         el.dataset.name = username;
+        el.dataset.mutual = "true";
+        el.dataset.history = "false";
 
         el.appendChild(card.querySelector(".user-avatar").cloneNode(true));
 
@@ -956,9 +968,48 @@
         if (e.detail.mutual) {
             addContact(e.detail.id);
         } else {
-            removeContact(e.detail.id);
+            setMutual(e.detail.id, false);
         }
     });
+
+        function isMutual(id) {
+        const el = document.querySelector('.chat-contact[data-id="' + id + '"]');
+        return el !== null && el.dataset.mutual === "true";
+    }
+
+    // Show the text box when we follow each other, otherwise show the notice
+    function refreshComposer() {
+        if (activeId === null) return;
+        const can = isMutual(activeId);
+        chatInputRow.hidden = !can;
+        chatLocked.hidden = can;
+        if (!can) clearAttachment();
+    }
+
+    function setMutual(id, mutual) {
+        const el = document.querySelector('.chat-contact[data-id="' + id + '"]');
+        if (!el) return;
+
+        el.dataset.mutual = mutual ? "true" : "false";
+        el.classList.toggle("locked", !mutual);
+
+        if (!mutual) {
+            closePeer(id);
+            offline[id] = false;
+            const hasHistory = el.dataset.history === "true"
+                    || (chatLog[id] && chatLog[id].length > 0);
+            if (!hasHistory) {
+                removeContact(id);     // nothing to show, so remove the person
+                return;
+            }
+        }
+
+        if (id === activeId) {
+            refreshComposer();
+            refreshHeader();
+            if (mutual) connect(id);
+        }
+    }
 
     function selectContact(el) {
         const id = Number(el.dataset.id);
@@ -983,9 +1034,12 @@
             loadHistory(id);
         }
 
-        const p = peers[id];
-        const alive = p && (p.pc.connectionState === "connecting" || p.pc.connectionState === "connected" || p.pc.connectionState === "new");
-        if (!alive || offline[id]) connect(id);
+        if (isMutual(id)) {
+            const p = peers[id];
+            const alive = p && (p.pc.connectionState === "connecting" || p.pc.connectionState === "connected" || p.pc.connectionState === "new");
+            if (!alive || offline[id]) connect(id);
+        }
+        refreshComposer();
         refreshHeader();
     }
 
@@ -996,6 +1050,7 @@
     // 5. Send
 
         function sendMessage() {
+        if (activeId !== null && !isMutual(activeId)) return;
         if (pendingFile) {
             if (activeId !== null && loaded[activeId]) sendAttachment();
             return;

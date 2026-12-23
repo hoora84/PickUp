@@ -16,6 +16,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
          + "or (m.senderId = :b and m.recipientId = :a) "
          + "order by m.id asc")
     List<ChatMessage> findConversation(@Param("a") Long a, @Param("b") Long b);
+
+    List<ChatMessage> findBySenderIdOrRecipientId(Long senderId, Long recipientId);
     Optional<ChatMessage> findFirstByClientIdAndSenderId(String clientId, Long senderId);
 
     Optional<ChatMessage> findFirstByAttachmentId(Long attachmentId);

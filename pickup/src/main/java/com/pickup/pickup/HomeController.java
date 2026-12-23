@@ -33,6 +33,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 
 @Controller
 public class HomeController {
@@ -220,9 +221,18 @@ public String friends(HttpSession session, Model model) {
         .filter(u -> followerIds.contains(u.getId()))
         .toList();
 
+        List<Long> mutualIds = followingIds.stream()
+            .filter(followerIds::contains)
+            .toList();
+
+    Set<Long> historyIds = new HashSet<>();
+    for (ChatMessage m : chatMessageRepository.findBySenderIdOrRecipientId(userId, userId)) {
+        historyIds.add(m.getSenderId().equals(userId) ? m.getRecipientId() : m.getSenderId());
+    }
+
     List<User> contacts = others.stream()
-        .filter(u -> followingIds.contains(u.getId()) && followerIds.contains(u.getId()))
-        .toList();
+            .filter(u -> mutualIds.contains(u.getId()) || historyIds.contains(u.getId()))
+            .toList();
 
     model.addAttribute("users", others);
     model.addAttribute("following", following);
@@ -231,6 +241,9 @@ public String friends(HttpSession session, Model model) {
 
     model.addAttribute("contacts", contacts);
     model.addAttribute("followerIds", followerIds);
+
+    model.addAttribute("mutualIds", mutualIds);
+    model.addAttribute("historyIds", historyIds);
     return "friends";
 }
 
