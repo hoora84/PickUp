@@ -126,8 +126,8 @@
                 <span class="user-name" th:text="${u.username}">username</span>
                 <button type="button" class="follow-btn"
                     th:classappend="${followingIds.contains(u.id)} ? 'following'"
-                    th:attr="data-id=${u.id}"
-                    th:text="${followingIds.contains(u.id)} ? 'Following' : 'Follow'">Follow</button>
+                    th:attr="data-id=${u.id},data-follows-me=${followerIds.contains(u.id)}"
+                    th:text="${followingIds.contains(u.id)} ? 'Following' : (${followerIds.contains(u.id)} ? 'Follow back' : 'Follow')">Follow</button>
             </div>
         </div>
 
@@ -147,10 +147,10 @@
               th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
         </div>
             <span class="user-name" th:text="${u.username}">username</span>
-            <button type="button" class="follow-btn"
-            th:classappend="${followingIds.contains(u.id)} ? 'following'"
-            th:attr="data-id=${u.id}"
-            th:text="${followingIds.contains(u.id)} ? 'Following' : 'Follow'">Follow</button>
+                <button type="button" class="follow-btn"
+                    th:classappend="${followingIds.contains(u.id)} ? 'following'"
+                    th:attr="data-id=${u.id},data-follows-me=${followerIds.contains(u.id)}"
+                    th:text="${followingIds.contains(u.id)} ? 'Following' : (${followerIds.contains(u.id)} ? 'Follow back' : 'Follow')">Follow</button>
         </div>
     </div>
 
@@ -212,9 +212,10 @@
     applyLimit(followingGrid);
     }
 
-    function setButtons(id, isFollowing) {
+        function setButtons(id, isFollowing) {
         document.querySelectorAll('.follow-btn[data-id="' + id + '"]').forEach(function (b) {
-            b.textContent = isFollowing ? "Following" : "Follow";
+            b.textContent = isFollowing ? "Following"
+                          : (b.dataset.followsMe === "true" ? "Follow back" : "Follow");
             b.classList.toggle("following", isFollowing);
         });
     }
@@ -331,7 +332,9 @@
         } else if (kind === "X") {
             applyDelete(fromId, payload.substring(1));
         } else if (kind === "F") {
-            refreshChat(fromId);                                    // a message with a file              // they deleted a message
+            refreshChat(fromId);
+        } else if (kind === "N") {
+            alert("You can only message people who follow you back. Reload the page to refresh your chat list.");                                    // a message with a file              // they deleted a message
         } else if (kind === "D") {
             const m = findMessage(fromId, payload.substring(1));    // my message was delivered
             if (m) {

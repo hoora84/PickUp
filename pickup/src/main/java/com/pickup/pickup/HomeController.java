@@ -218,7 +218,7 @@ public String friends(HttpSession session, Model model) {
         .toList();
 
     List<User> contacts = others.stream()
-        .filter(u -> followingIds.contains(u.getId()) || followerIds.contains(u.getId()))
+        .filter(u -> followingIds.contains(u.getId()) && followerIds.contains(u.getId()))
         .toList();
 
     model.addAttribute("users", others);
@@ -227,6 +227,7 @@ public String friends(HttpSession session, Model model) {
     model.addAttribute("followers", followers);
 
     model.addAttribute("contacts", contacts);
+    model.addAttribute("followerIds", followerIds);
     return "friends";
 }
 
@@ -289,9 +290,9 @@ public ResponseEntity<MessageDto> sendAttachment(@PathVariable Long otherId,
                                                  @RequestParam String cid,
                                                  HttpSession session) throws IOException {
     Long userId = (Long) session.getAttribute("userId");
-    boolean allowed = userId != null
-            && (followRepository.existsByFollowerIdAndFollowingId(userId, otherId)
-                || followRepository.existsByFollowerIdAndFollowingId(otherId, userId));
+        boolean allowed = userId != null
+            && followRepository.existsByFollowerIdAndFollowingId(userId, otherId)
+            && followRepository.existsByFollowerIdAndFollowingId(otherId, userId);
 
     caption = caption.trim();
     if (!allowed || file.isEmpty() || file.getSize() > 5 * 1024 * 1024

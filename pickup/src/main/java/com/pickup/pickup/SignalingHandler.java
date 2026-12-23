@@ -44,10 +44,11 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
-    // People can only chat if one of them follows the other
+
+    // People can only chat if they follow each other
     private boolean canChat(Long a, Long b) {
         return followRepository.existsByFollowerIdAndFollowingId(a, b)
-                || followRepository.existsByFollowerIdAndFollowingId(b, a);
+                && followRepository.existsByFollowerIdAndFollowingId(b, a);
     }
 
     // Hand a waiting message to the recipient, mark it delivered, and tell the sender
@@ -74,7 +75,7 @@ public class SignalingHandler extends TextWebSocketHandler {
 
         // Deliver everything that waited while this user was away
         for (ChatMessage m : messageRepository.findByRecipientIdAndDeliveredFalseOrderByIdAsc(userId)) {
-            if (m.isDeleted() || m.getClientId() == null) {
+                if (m.isDeleted() || m.getClientId() == null || !canChat(m.getSenderId(), userId)) {
                 continue;
             }
             deliver(m, session);
@@ -99,7 +100,8 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
 
         if (!canChat(fromId, toId)) {
-            return;
+        send(session, toId + ":N");
+        return;
         }
 
         String data = text.substring(colon + 1);
