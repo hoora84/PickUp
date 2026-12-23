@@ -31,6 +31,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+
 @Controller
 public class HomeController {
 
@@ -249,12 +252,16 @@ public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSess
 }
 
 private MessageDto toDto(ChatMessage m, Long userId) {
+    long age = Duration.between(m.getCreatedAt(), LocalDateTime.now()).getSeconds();
+    long secondsLeft = Math.max(0, 60 - age);
+
     return new MessageDto(m.getId(), m.getClientId(), m.getSenderId().equals(userId),
             m.getText(), m.isDelivered(),
             m.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             m.isEdited(), m.isDeleted(),
             m.getAttachmentId(), m.getAttachmentName(),
-            m.getAttachmentType(), m.getAttachmentSize());
+            m.getAttachmentType(), m.getAttachmentSize(),
+            secondsLeft);
 }
 
 @GetMapping("/messages/{otherId}")

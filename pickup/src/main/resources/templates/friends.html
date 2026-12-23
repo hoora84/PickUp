@@ -333,6 +333,9 @@
             applyDelete(fromId, payload.substring(1));
         } else if (kind === "F") {
             refreshChat(fromId);
+        } else if (kind === "L") {
+            alert("You can only edit or delete a message within one minute of sending it.");
+            refreshChat(fromId);
         } else if (kind === "N") {
             alert("You can only message people who follow you back. Reload the page to refresh your chat list.");                                    // a message with a file              // they deleted a message
         } else if (kind === "D") {
@@ -523,6 +526,11 @@
         cancel.textContent = "Cancel";
 
         save.addEventListener("click", function () {
+            if (Date.now() > m.canChangeUntil) {
+                alert("You can only edit a message within one minute of sending it.");
+                redraw(activeId);
+                return;
+            }
             const text = input.value.trim();
             if (!text) return;
             if (text !== m.text) {
@@ -567,6 +575,13 @@
     function removeMessage(everyone) {
         const m = messageToDelete;
         if (!m) return;
+
+        if (Date.now() > m.canChangeUntil) {
+            alert("You can only delete a message within one minute of sending it.");
+            closeDeleteModal();
+            redraw(activeId);
+            return;
+        }
 
         if (ws.readyState !== WebSocket.OPEN) {
             alert("Connection to the server was lost. Please reload the page.");
@@ -656,6 +671,7 @@
             time: m.time,
             edited: m.edited,
             deleted: m.deleted,
+            canChangeUntil: Date.now() + m.secondsLeft * 1000,
             attachment: m.attachmentId
                 ? { id: m.attachmentId, name: m.attachmentName, type: m.attachmentType, size: m.attachmentSize }
                 : null
@@ -787,7 +803,7 @@
         m.metaEl = meta;
         updateState(m);
 
-        if (m.from === "me" && m.cid) {
+            if (m.from === "me" && m.cid && Date.now() < m.canChangeUntil) {
             // My own message: the pen and bin icons appear beside it on hover
             const row = document.createElement("div");
             row.className = "bubble-row";
@@ -802,6 +818,7 @@
             const del = makeIconButton("Delete", TRASH_ICON, function () { deleteMessage(m); });
             del.classList.add("danger");
             icons.appendChild(del);
+            setTimeout(function () { icons.remove(); }, m.canChangeUntil - Date.now());
 
             row.appendChild(icons);
             row.appendChild(div);
@@ -829,7 +846,8 @@
 
         const m = { cid: cid, from: from, text: text, state: state,
                     time: Date.now(), edited: false, deleted: false,
-                    attachment: attachment || null };
+                    attachment: attachment || null,
+                    canChangeUntil: Date.now() + 60000 };
         (chatLog[id] = chatLog[id] || []).push(m);
 
         if (id === activeId) {

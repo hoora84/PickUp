@@ -11,6 +11,9 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
+
 @Component
 public class SignalingHandler extends TextWebSocketHandler {
 
@@ -18,7 +21,7 @@ public class SignalingHandler extends TextWebSocketHandler {
 
     private final Map<Long, WebSocketSession> sessions = new ConcurrentHashMap<>();
 
-        private final ChatMessageRepository messageRepository;
+    private final ChatMessageRepository messageRepository;
     private final FollowRepository followRepository;
     private final AttachmentRepository attachmentRepository;
 
@@ -165,9 +168,19 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
-    private void editMessage(Long fromId, Long toId, String cid, String body) {
+    // Messages can be changed for one minute only
+    private boolean withinOneMinute(ChatMessage m) {
+        return m.getCreatedAt() != null
+                && Duration.between(m.getCreatedAt(), LocalDateTime.now()).getSeconds() < 60;
+    }
+
+        private void editMessage(Long fromId, Long toId, String cid, String body) {
         messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
             if (m.isDeleted() || !m.getRecipientId().equals(toId)) {
+                return;
+            }
+            if (!withinOneMinute(m)) {
+                send(sessions.get(fromId), toId + ":L");
                 return;
             }
             m.setText(body);
@@ -177,19 +190,13 @@ public class SignalingHandler extends TextWebSocketHandler {
         });
     }
 
-        private void hideForSender(Long fromId, Long toId, String cid) {
+    private void deleteMessage(Long fromId, Long toId, String cid) {
         messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
             if (!m.getRecipientId().equals(toId)) {
                 return;
             }
-            m.setHiddenBySender(true);
-            messageRepository.save(m);
-        });
-    }
-
-    private void deleteMessage(Long fromId, Long toId, String cid) {
-        messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
-            if (!m.getRecipientId().equals(toId)) {
+            if (!withinOneMinute(m)) {
+                send(sessions.get(fromId), toId + ":L");
                 return;
             }
             m.setDeleted(true);
@@ -200,6 +207,20 @@ public class SignalingHandler extends TextWebSocketHandler {
             }
             messageRepository.save(m);
             send(sessions.get(toId), fromId + ":X" + cid);
+        });
+    }
+
+    private void hideForSender(Long fromId, Long toId, String cid) {
+        messageRepository.findFirstByClientIdAndSenderId(cid, fromId).ifPresent(m -> {
+            if (!m.getRecipientId().equals(toId)) {
+                return;
+            }
+            if (!withinOneMinute(m)) {
+                send(sessions.get(fromId), toId + ":L");
+                return;
+            }
+            m.setHiddenBySender(true);
+            messageRepository.save(m);
         });
     }
 
