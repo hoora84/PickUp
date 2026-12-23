@@ -51,7 +51,7 @@
         <!-- Left: people you can chat with -->
         <div class="chat-list">
             <div class="chat-contact" th:each="u : ${contacts}"
-                 th:attr="data-id=${u.id},data-name=${u.username}">
+                th:attr="data-id=${u.id},data-name=${u.username},data-mutual=${mutualIds.contains(u.id)},data-history=${historyIds.contains(u.id)}">
                 <div class="user-avatar">
                     <img th:if="${u.profilePicture}" th:src="${u.profilePicture}" alt="Profile picture">
                     <span th:unless="${u.profilePicture}"
@@ -74,12 +74,15 @@
                     <span class="chat-status" id="chatStatus"></span>
                 </div>
                 <div class="chat-messages" id="chatMessages"></div>
+                <div class="chat-locked" id="chatLocked" hidden>
+                    You can't send messages to this person because you don't follow each other.
+                </div>
                 <div class="chat-attach-preview" id="attachPreview" hidden>
                     <img id="attachThumb" alt="" hidden>
                     <span class="attach-name" id="attachName"></span>
                     <button type="button" class="attach-remove" id="attachRemove" aria-label="Remove attachment">&times;</button>
                 </div>
-                <div class="chat-input-row">
+                <div class="chat-input-row" id="chatInputRow">
                     <button type="button" class="chat-attach" id="chatAttach" aria-label="Attach a file" title="Attach a file">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                              stroke-linecap="round" stroke-linejoin="round">
@@ -973,7 +976,7 @@
         }
     });
 
-        function isMutual(id) {
+    function isMutual(id) {
         const el = document.querySelector('.chat-contact[data-id="' + id + '"]');
         return el !== null && el.dataset.mutual === "true";
     }
@@ -1023,14 +1026,13 @@
         }
     }
 
-    function selectContact(el) {
+        function selectContact(el) {
         const id = Number(el.dataset.id);
         activeId = id;
 
-            document.querySelector(".chat-list").addEventListener("click", function (e) {
-        const el = e.target.closest(".chat-contact");
-        if (el) selectContact(el);
-    });
+        document.querySelectorAll(".chat-contact").forEach(function (c) {
+            c.classList.toggle("selected", c === el);
+        });
 
         unread[id] = 0;
         el.querySelector(".unread-badge").hidden = true;
@@ -1055,8 +1057,9 @@
         refreshHeader();
     }
 
-    document.querySelectorAll(".chat-contact").forEach(function (el) {
-        el.addEventListener("click", function () { selectContact(el); });
+    document.querySelector(".chat-list").addEventListener("click", function (e) {
+        const el = e.target.closest(".chat-contact");
+        if (el) selectContact(el);
     });
 
     // 5. Send
