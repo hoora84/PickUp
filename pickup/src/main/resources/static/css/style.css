@@ -1665,3 +1665,27 @@ body {
 .chat-contact.locked .user-name {
     color: #8a8a8a;
 }
+
+/* Messaging switched off */
+.chat-input-row input:disabled {
+    background-color: #f0f0f0;
+    color: #8a8a8a;
+    cursor: not-allowed;
+}
+
+.chat-send:disabled,
+.chat-send.locked {
+    background-color: #cccccc !important;
+    color: #ffffff !important;
+    cursor: not-allowed !important;
+}
+
+.chat-attach:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.chat-attach:disabled:hover {
+    background: none;
+    color: #8a8a8a;
+}

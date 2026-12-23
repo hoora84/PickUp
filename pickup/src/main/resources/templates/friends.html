@@ -777,7 +777,8 @@
                 alert("Could not send the file. It must be under 5 MB and not a program or script file.");
             })
             .finally(function () {
-                chatSend.disabled = false;
+                chatSend.disabled = (activeId !== null && !isMutual(activeId));
+                chatSend.classList.toggle("locked", activeId !== null && !isMutual(activeId));
                 chatSend.textContent = "Send";
             });
     }
@@ -977,13 +978,24 @@
         return el !== null && el.dataset.mutual === "true";
     }
 
-    // Show the text box when we follow each other, otherwise show the notice
+        // Show the text box when we follow each other, otherwise switch it off
     function refreshComposer() {
         if (activeId === null) return;
         const can = isMutual(activeId);
-        chatInputRow.hidden = !can;
+
+        chatInputRow.hidden = false;
         chatLocked.hidden = can;
-        if (!can) clearAttachment();
+
+        chatInput.disabled = !can;
+        chatSend.disabled = !can;
+        chatSend.classList.toggle("locked", !can);
+        chatAttach.disabled = !can;
+        chatInput.placeholder = can ? "Type a message" : "Messaging is off";
+
+        if (!can) {
+            chatInput.value = "";
+            clearAttachment();
+        }
     }
 
     function setMutual(id, mutual) {
