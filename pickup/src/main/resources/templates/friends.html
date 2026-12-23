@@ -61,7 +61,7 @@
                 <span class="unread-badge" hidden>0</span>
             </div>
 
-            <p class="empty-text" th:if="${#lists.isEmpty(contacts)}">Follow people to start chatting.</p>
+            <p class="empty-text" id="noContacts" th:if="${#lists.isEmpty(contacts)}">Follow each other to start chatting.</p>
         </div>
 
         <!-- Right: the chat -->
@@ -234,8 +234,8 @@
                 if (!response.ok) throw new Error("failed");
                 return response.text();
             })
-            .then(function (result) {
-                if (result === "followed") {
+                        .then(function (result) {
+                if (result === "followed" || result === "followed-mutual") {
                     setButtons(id, true);
                     const source = document.querySelector('#panel-suggestions .user-card[data-card-id="' + id + '"]');
                     const copy = source.cloneNode(true);
@@ -247,6 +247,11 @@
                     if (card) card.remove();
                 }
                 updateFollowingPanel();
+
+                // Tell the chat list about it
+                document.dispatchEvent(new CustomEvent("contactchange", {
+                    detail: { id: Number(id), mutual: result === "followed-mutual" }
+                }));
             })
             .catch(function () {
                 alert("Something went wrong. Please try again.");
@@ -317,9 +322,19 @@
         const fromId = Number(event.data.substring(0, colon));
         const payload = event.data.substring(colon + 1);
 
-        if (!document.querySelector('.chat-contact[data-id="' + fromId + '"]')) return;
-
         const kind = payload.charAt(0);
+
+        // The other person followed or unfollowed me: update my chat list
+        if (kind === "C") {
+            if (payload.charAt(1) === "1") {
+                addContact(fromId);
+            } else {
+                removeContact(fromId);
+            }
+            return;
+        }
+
+        if (!document.querySelector('.chat-contact[data-id="' + fromId + '"]')) return;
 
         if (kind === "{") {
             handleSignal(fromId, JSON.parse(payload));              // WebRTC set-up
@@ -875,13 +890,84 @@
             });
     }
 
+    function ensureEmptyNote() {
+        const list = document.querySelector(".chat-list");
+        let note = document.getElementById("noContacts");
+        const hasContacts = list.querySelector(".chat-contact") !== null;
+
+        if (!hasContacts && !note) {
+            note = document.createElement("p");
+            note.id = "noContacts";
+            note.className = "empty-text";
+            note.textContent = "Follow each other to start chatting.";
+            list.appendChild(note);
+        } else if (hasContacts && note) {
+            note.remove();
+        }
+    }
+
+    function addContact(id) {
+        if (document.querySelector('.chat-contact[data-id="' + id + '"]')) return;
+
+        // Take the picture and name from the person's card in Suggestions
+        const card = document.querySelector('#panel-suggestions .user-card[data-card-id="' + id + '"]');
+        if (!card) return;
+
+        const username = card.querySelector(".user-name").textContent;
+
+        const el = document.createElement("div");
+        el.className = "chat-contact";
+        el.dataset.id = id;
+        el.dataset.name = username;
+
+        el.appendChild(card.querySelector(".user-avatar").cloneNode(true));
+
+        const name = document.createElement("span");
+        name.className = "user-name";
+        name.textContent = username;
+        el.appendChild(name);
+
+        const badge = document.createElement("span");
+        badge.className = "unread-badge";
+        badge.textContent = "0";
+        badge.hidden = true;
+        el.appendChild(badge);
+
+        document.querySelector(".chat-list").appendChild(el);
+        ensureEmptyNote();
+    }
+
+    function removeContact(id) {
+        const el = document.querySelector('.chat-contact[data-id="' + id + '"]');
+        if (!el) return;
+        el.remove();
+
+        if (activeId === id) {
+            activeId = null;
+            chatActive.hidden = true;
+            chatPlaceholder.hidden = false;
+        }
+        closePeer(id);
+        ensureEmptyNote();
+    }
+
+    // My own follow / unfollow clicks
+    document.addEventListener("contactchange", function (e) {
+        if (e.detail.mutual) {
+            addContact(e.detail.id);
+        } else {
+            removeContact(e.detail.id);
+        }
+    });
+
     function selectContact(el) {
         const id = Number(el.dataset.id);
         activeId = id;
 
-        document.querySelectorAll(".chat-contact").forEach(function (c) {
-            c.classList.toggle("selected", c === el);
-        });
+            document.querySelector(".chat-list").addEventListener("click", function (e) {
+        const el = e.target.closest(".chat-contact");
+        if (el) selectContact(el);
+    });
 
         unread[id] = 0;
         el.querySelector(".unread-badge").hidden = true;

@@ -242,12 +242,21 @@ public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSess
         return ResponseEntity.badRequest().body("error");
     }
 
+    boolean theyFollowMe = followRepository.existsByFollowerIdAndFollowingId(targetId, userId);
+
     if (followRepository.existsByFollowerIdAndFollowingId(userId, targetId)) {
         followRepository.deleteByFollowerIdAndFollowingId(userId, targetId);
+        if (theyFollowMe) {
+            signalingHandler.notifyContactChange(targetId, userId, false);
+        }
         return ResponseEntity.ok("unfollowed");
     }
 
     followRepository.save(new Follow(userId, targetId));
+    if (theyFollowMe) {
+        signalingHandler.notifyContactChange(targetId, userId, true);
+        return ResponseEntity.ok("followed-mutual");
+    }
     return ResponseEntity.ok("followed");
 }
 

@@ -232,6 +232,11 @@ public class SignalingHandler extends TextWebSocketHandler {
         }
     }
 
+    // Tell a user's page that someone was added to (or removed from) their chat list
+    public void notifyContactChange(Long toUserId, Long aboutUserId, boolean mutual) {
+        send(sessions.get(toUserId), aboutUserId + ":" + (mutual ? "C1" : "C0"));
+    }
+
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         Long userId = (Long) session.getAttributes().get("userId");
