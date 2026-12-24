@@ -2020,3 +2020,104 @@ body {
 .emoji-item:hover {
     background-color: #f4f0ff;
 }
+
+/* Posts on the profile page */
+.profile-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.profile-main .tabs-card {
+    flex: none;
+}
+
+.profile-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.post-item {
+    padding: 18px 20px;
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+}
+
+.post-item-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.post-item-who {
+    flex: 1;
+    min-width: 0;
+}
+
+.post-item-who strong {
+    display: block;
+    font-size: 15px;
+    color: #000000;
+}
+
+.post-item-who small {
+    font-size: 12px;
+    color: #8a8a8a;
+}
+
+.post-topic {
+    padding: 4px 12px;
+    background-color: #eee7ff;
+    border-radius: 16px;
+    color: #6c3ce9;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.post-item-title {
+    margin-top: 14px;
+    font-size: 18px;
+    color: #000000;
+}
+
+.post-item-text {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #333333;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+
+.post-item-image {
+    display: block;
+    width: 100%;
+    max-height: 420px;
+    margin-top: 14px;
+    object-fit: cover;
+    border-radius: 12px;
+}
+
+/* "Post shared" message */
+.toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 20px;
+    background-color: #333333;
+    border-radius: 24px;
+    color: #ffffff;
+    font-size: 14px;
+    z-index: 2000;
+}
+
+.toast a {
+    margin-left: 6px;
+    color: #c9b5ff;
+    font-weight: 600;
+}

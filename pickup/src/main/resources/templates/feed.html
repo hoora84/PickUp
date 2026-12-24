@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
 
     <title>Pickup</title>
 
@@ -198,6 +200,10 @@
     </div>
 </div>
 
+<div class="toast" id="postToast" hidden>
+    Your post was shared. <a href="/profile">View it on your profile</a>
+</div>
+
 <script>
 (function () {
     const modal = document.getElementById("postModal");
@@ -358,10 +364,44 @@
         emojiPanel.hidden = !emojiPanel.hidden;
     });
 
-    // Saving posts comes in the next step
+        const toast = document.getElementById("postToast");
+
+    function showToast() {
+        toast.hidden = false;
+        setTimeout(function () { toast.hidden = true; }, 6000);
+    }
+
+    // Save the post
     submit.addEventListener("click", function () {
-        closePost();
-        resetPost();
+        const chip = document.querySelector(".topic-chip.selected");
+
+        const form = new FormData();
+        form.append("title", title.value.trim());
+        form.append("text", text.value.trim());
+        form.append("topic", chip ? chip.dataset.topic : "");
+        if (photo) form.append("image", photo);
+
+        const headers = {};
+        headers[document.querySelector('meta[name="_csrf_header"]').content] =
+                document.querySelector('meta[name="_csrf"]').content;
+
+        submit.disabled = true;
+        submit.textContent = "Posting...";
+
+        fetch("/posts", { method: "POST", headers: headers, body: form })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                closePost();
+                resetPost();
+                showToast();
+            })
+            .catch(function () {
+                alert("Could not share your post. Please try again.");
+            })
+            .finally(function () {
+                submit.textContent = "Post";
+                updatePostButton();
+            });
     });
 
     clearPhoto();

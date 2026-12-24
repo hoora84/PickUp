@@ -37,13 +37,17 @@ import java.util.HashSet;
 import java.util.Base64;
 import org.springframework.http.CacheControl;
 
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
 @Controller
 public class HomeController {
 
-    private final UserRepository userRepository;
+        private final UserRepository userRepository;
     private final FollowRepository followRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final AttachmentRepository attachmentRepository;
+    private final PostRepository postRepository;
     private final SignalingHandler signalingHandler;
     private final PasswordEncoder passwordEncoder;
 
@@ -51,17 +55,23 @@ public class HomeController {
             Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
     private static final Set<String> INLINE_IMAGES =
             Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
+    private static final Set<String> TOPICS =
+            Set.of("Romantic", "Nature", "Travel", "Food", "Music", "Friends", "Funny", "Motivation", "Art", "Study");
+    private static final DateTimeFormatter POST_TIME =
+            DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
     public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
                           ChatMessageRepository chatMessageRepository,
                           AttachmentRepository attachmentRepository,
+                          PostRepository postRepository,
                           SignalingHandler signalingHandler,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.followRepository = followRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.attachmentRepository = attachmentRepository;
+        this.postRepository = postRepository;
         this.signalingHandler = signalingHandler;
         this.passwordEncoder = passwordEncoder;
     }
@@ -406,6 +416,9 @@ public String profile(HttpSession session, Model model) {
     model.addAttribute("picture", user.getProfilePicture());
 
     model.addAttribute("isOwner", true);
+
+    model.addAttribute("posts", postRepository.findByAuthorIdOrderByIdDesc(userId)
+            .stream().map(this::toView).toList());
     return "profile";
 }
 
@@ -504,6 +517,66 @@ public ResponseEntity<byte[]> userPhoto(@PathVariable Long id) {
     } catch (IllegalArgumentException e) {
         return ResponseEntity.notFound().build();
     }
+}
+
+private PostView toView(Post p) {
+    return new PostView(p.getId(), p.getTitle(), p.getText(), p.getTopic(),
+            p.getImageId() != null, p.getCreatedAt().format(POST_TIME));
+}
+
+@PostMapping("/posts")
+@ResponseBody
+public ResponseEntity<String> createPost(@RequestParam(defaultValue = "") String title,
+                                         @RequestParam(defaultValue = "") String text,
+                                         @RequestParam(defaultValue = "") String topic,
+                                         @RequestParam(required = false) MultipartFile image,
+                                         HttpSession session) throws IOException {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body("login");
+    }
+
+    title = title.trim();
+    text = text.trim();
+    topic = topic.trim();
+    boolean hasImage = image != null && !image.isEmpty();
+
+    if ((text.isEmpty() && !hasImage) || title.length() > 100 || text.length() > 500
+            || (!topic.isEmpty() && !TOPICS.contains(topic))) {
+        return ResponseEntity.badRequest().body("invalid");
+    }
+
+    Long imageId = null;
+    if (hasImage) {
+        String type = image.getContentType();
+        if (type == null || !INLINE_IMAGES.contains(type) || image.getSize() > 5 * 1024 * 1024) {
+            return ResponseEntity.badRequest().body("invalid");
+        }
+        Attachment saved = attachmentRepository.save(
+                new Attachment("post-image", type, image.getSize(), image.getBytes()));
+        imageId = saved.getId();
+    }
+
+    postRepository.save(new Post(userId, title, text, topic, imageId));
+    return ResponseEntity.ok("ok");
+}
+
+@GetMapping("/posts/{id}/image")
+public ResponseEntity<byte[]> postImage(@PathVariable Long id) {
+    Post post = postRepository.findById(id).orElse(null);
+    if (post == null || post.getImageId() == null) {
+        return ResponseEntity.notFound().build();
+    }
+
+    Attachment attachment = attachmentRepository.findById(post.getImageId()).orElse(null);
+    if (attachment == null || !INLINE_IMAGES.contains(attachment.getContentType())) {
+        return ResponseEntity.notFound().build();
+    }
+
+    return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(attachment.getContentType()))
+            .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)))
+            .body(attachment.getData());
 }
 
 @GetMapping("/logout")

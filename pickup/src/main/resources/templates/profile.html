@@ -44,10 +44,48 @@
         <p class="about-text">Photo lover. Weekend traveller. Coffee first.</p>
     </aside>
 
-    <div class="tabs-card">
-        <button type="button" class="tab active">Posts</button>
-        <button type="button" class="tab">Likes</button>
-        <button type="button" class="tab">Saved</button>
+    <div class="profile-main">
+
+        <div class="tabs-card">
+            <button type="button" class="tab active" data-tab="posts">Posts</button>
+            <button type="button" class="tab" data-tab="likes">Likes</button>
+            <button type="button" class="tab" data-tab="saved">Saved</button>
+        </div>
+
+        <!-- Posts -->
+        <div class="profile-panel" id="panel-posts">
+            <article class="post-item" th:each="p : ${posts}">
+                <div class="post-item-head">
+                    <div class="user-avatar">
+                        <img th:if="${picture}" th:src="${picture}" alt="Profile picture">
+                        <span th:unless="${picture}" th:text="${initial}">A</span>
+                    </div>
+                    <div class="post-item-who">
+                        <strong th:text="${username}">username</strong>
+                        <small th:text="${p.time()}">time</small>
+                    </div>
+                    <span class="post-topic" th:if="${!#strings.isEmpty(p.topic())}" th:text="${p.topic()}">Topic</span>
+                </div>
+
+                <h3 class="post-item-title" th:if="${!#strings.isEmpty(p.title())}" th:text="${p.title()}">Title</h3>
+                <p class="post-item-text" th:if="${!#strings.isEmpty(p.text())}" th:text="${p.text()}">Text</p>
+                <img class="post-item-image" th:if="${p.hasImage()}"
+                     th:src="@{/posts/{id}/image(id=${p.id()})}" alt="Post image">
+            </article>
+
+            <p class="empty-text" th:if="${#lists.isEmpty(posts)}">No posts yet.</p>
+        </div>
+
+        <!-- Likes -->
+        <div class="profile-panel" id="panel-likes" hidden>
+            <p class="empty-text">Nothing here yet.</p>
+        </div>
+
+        <!-- Saved -->
+        <div class="profile-panel" id="panel-saved" hidden>
+            <p class="empty-text">Nothing here yet.</p>
+        </div>
+
     </div>
 </section>
 
@@ -327,11 +365,15 @@
 
 <script>
     const tabs = document.querySelectorAll(".tab");
+    const panels = document.querySelectorAll(".profile-panel");
 
     tabs.forEach(function (tab) {
         tab.addEventListener("click", function () {
             tabs.forEach(function (t) { t.classList.remove("active"); });
             tab.classList.add("active");
+            panels.forEach(function (p) {
+                p.hidden = (p.id !== "panel-" + tab.dataset.tab);
+            });
         });
     });
 </script>
