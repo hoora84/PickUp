@@ -34,6 +34,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.Base64;
+import org.springframework.http.CacheControl;
 
 @Controller
 public class HomeController {
@@ -454,6 +456,54 @@ public String removePicture(HttpSession session) {
         userRepository.save(user);
     }
     return "redirect:/profile";
+}
+
+@GetMapping("/search/users")
+@ResponseBody
+public List<UserResult> searchUsers(@RequestParam String q, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    String term = q.trim();
+    if (userId == null || term.isEmpty() || term.length() > 50) {
+        return List.of();
+    }
+
+    return userRepository
+            .findTop8ByUsernameContainingIgnoreCaseOrFullNameContainingIgnoreCaseOrderByUsernameAsc(term, term)
+            .stream()
+            .filter(u -> !u.getId().equals(userId))
+            .map(u -> new UserResult(u.getId(), u.getUsername(), u.getFullName(),
+                    u.getProfilePicture() != null))
+            .toList();
+}
+
+@GetMapping("/users/{id}/photo")
+public ResponseEntity<byte[]> userPhoto(@PathVariable Long id) {
+    User user = userRepository.findById(id).orElse(null);
+    String data = (user == null) ? null : user.getProfilePicture();
+    if (data == null || !data.startsWith("data:image/")) {
+        return ResponseEntity.notFound().build();
+    }
+
+    int semi = data.indexOf(';');
+    int comma = data.indexOf(',');
+    if (semi < 0 || comma < 0 || semi > comma || !data.substring(semi, comma).equals(";base64")) {
+        return ResponseEntity.notFound().build();
+    }
+
+    String type = data.substring(5, semi);
+    if (!INLINE_IMAGES.contains(type)) {
+        return ResponseEntity.notFound().build();
+    }
+
+    try {
+        byte[] bytes = Base64.getDecoder().decode(data.substring(comma + 1));
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(type))
+                .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)))
+                .body(bytes);
+    } catch (IllegalArgumentException e) {
+        return ResponseEntity.notFound().build();
+    }
 }
 
 @GetMapping("/logout")
