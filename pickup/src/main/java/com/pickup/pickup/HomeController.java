@@ -40,6 +40,10 @@ import org.springframework.http.CacheControl;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 @Controller
 public class HomeController {
 
@@ -203,6 +207,22 @@ public String feed(HttpSession session, Model model) {
     model.addAttribute("initial", user.getFullName().substring(0, 1).toUpperCase());
 
     model.addAttribute("picture", user.getProfilePicture());
+
+        // The posts of everyone I follow, plus my own
+    List<Long> authorIds = new ArrayList<>(followRepository.findByFollowerId(userId).stream()
+            .map(Follow::getFollowingId)
+            .toList());
+    authorIds.add(userId);
+
+    Map<Long, User> authors = userRepository.findAllById(authorIds).stream()
+            .collect(Collectors.toMap(User::getId, u -> u));
+
+    List<FeedPost> feedPosts = postRepository.findTop50ByAuthorIdInOrderByIdDesc(authorIds).stream()
+            .filter(p -> authors.containsKey(p.getAuthorId()))
+            .map(p -> toFeedPost(p, authors.get(p.getAuthorId())))
+            .toList();
+
+    model.addAttribute("feedPosts", feedPosts);
     return "feed";
 }
 
@@ -522,6 +542,15 @@ public ResponseEntity<byte[]> userPhoto(@PathVariable Long id) {
 private PostView toView(Post p) {
     return new PostView(p.getId(), p.getTitle(), p.getText(), p.getTopic(),
             p.getImageId() != null, p.getCreatedAt().format(POST_TIME));
+}
+
+private FeedPost toFeedPost(Post p, User author) {
+    return new FeedPost(p.getId(), author.getId(), author.getUsername(),
+            author.getFullName().substring(0, 1).toUpperCase(),
+            author.getProfilePicture() != null,
+            p.getTitle(), p.getText(), p.getTopic(),
+            p.getImageId() != null,
+            p.getCreatedAt().format(POST_TIME));
 }
 
 @PostMapping("/posts")

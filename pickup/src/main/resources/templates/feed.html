@@ -116,7 +116,32 @@
         </div>
 
         <!-- Row 3: posts -->
-        <div class="post-card"></div>
+        <div class="feed-posts">
+            <article class="post-item" th:each="p : ${feedPosts}">
+                <div class="post-item-head">
+                    <div class="user-avatar">
+                        <img th:if="${p.authorHasPhoto()}"
+                             th:src="@{/users/{id}/photo(id=${p.authorId()})}" alt="">
+                        <span th:unless="${p.authorHasPhoto()}" th:text="${p.initial()}">A</span>
+                    </div>
+                    <div class="post-item-who">
+                        <a class="post-author-link" th:href="@{/u/{name}(name=${p.username()})}"
+                           th:text="${p.username()}">username</a>
+                        <small th:text="${p.time()}">time</small>
+                    </div>
+                    <span class="post-topic" th:if="${!#strings.isEmpty(p.topic())}" th:text="${p.topic()}">Topic</span>
+                </div>
+
+                <h3 class="post-item-title" th:if="${!#strings.isEmpty(p.title())}" th:text="${p.title()}">Title</h3>
+                <p class="post-item-text" th:if="${!#strings.isEmpty(p.text())}" th:text="${p.text()}">Text</p>
+                <img class="post-item-image" th:if="${p.hasImage()}"
+                     th:src="@{/posts/{id}/image(id=${p.id()})}" alt="Post image">
+            </article>
+
+            <div class="feed-empty" th:if="${#lists.isEmpty(feedPosts)}">
+                <p class="empty-text">No posts yet. Follow people to see their posts here.</p>
+            </div>
+        </div>
     </section>
 
     <!-- Right (empty for now) -->
@@ -371,6 +396,11 @@
         setTimeout(function () { toast.hidden = true; }, 6000);
     }
 
+    if (sessionStorage.getItem("justPosted")) {
+        sessionStorage.removeItem("justPosted");
+        showToast();
+    }
+
     // Save the post
     submit.addEventListener("click", function () {
         const chip = document.querySelector(".topic-chip.selected");
@@ -391,9 +421,8 @@
         fetch("/posts", { method: "POST", headers: headers, body: form })
             .then(function (response) {
                 if (!response.ok) throw new Error("failed");
-                closePost();
-                resetPost();
-                showToast();
+                sessionStorage.setItem("justPosted", "1");
+                location.reload();
             })
             .catch(function () {
                 alert("Could not share your post. Please try again.");

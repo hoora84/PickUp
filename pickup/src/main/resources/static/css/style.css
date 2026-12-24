@@ -2121,3 +2121,31 @@ body {
     color: #c9b5ff;
     font-weight: 600;
 }
+
+/* Posts in the feed */
+.feed-posts {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.feed-empty {
+    padding: 30px;
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+    text-align: center;
+}
+
+.post-author-link {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    color: #000000;
+    text-decoration: none;
+}
+
+.post-author-link:hover {
+    color: #6c3ce9;
+    text-decoration: underline;
+}
