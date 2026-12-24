@@ -40,7 +40,7 @@ import org.springframework.http.CacheControl;
 @Controller
 public class HomeController {
 
-        private final UserRepository userRepository;
+    private final UserRepository userRepository;
     private final FollowRepository followRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final AttachmentRepository attachmentRepository;
