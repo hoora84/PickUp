@@ -1964,3 +1964,59 @@ body {
     font-size: 13px;
     color: #d93025;
 }
+
+/* Emoji picker */
+.post-tools {
+    display: flex;
+    gap: 4px;
+}
+
+.emoji-panel {
+    margin-top: 10px;
+    border: 1px solid #dddddd;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.emoji-tabs {
+    display: flex;
+    background-color: #fafafa;
+    border-bottom: 1px solid #eeeeee;
+}
+
+.emoji-tab {
+    flex: 1;
+    padding: 8px 0;
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.emoji-tab.active {
+    background-color: #ffffff;
+    border-bottom-color: #6c3ce9;
+}
+
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+    padding: 8px;
+    max-height: 160px;
+    overflow-y: auto;
+}
+
+.emoji-item {
+    padding: 6px 0;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.emoji-item:hover {
+    background-color: #f4f0ff;
+}
