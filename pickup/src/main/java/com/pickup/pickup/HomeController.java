@@ -450,6 +450,14 @@ public String profile(HttpSession session, Model model) {
 
     model.addAttribute("posts", postRepository.findByAuthorIdOrderByIdDesc(userId)
             .stream().map(this::toView).toList());
+
+    model.addAttribute("followingCount", followRepository.countByFollowerId(userId));
+    model.addAttribute("followersCount", followRepository.countByFollowingId(userId));
+    model.addAttribute("postCount", postRepository.countByAuthorId(userId));
+
+    model.addAttribute("followingCount", followRepository.countByFollowerId(user.getId()));
+    model.addAttribute("followersCount", followRepository.countByFollowingId(user.getId()));
+    model.addAttribute("postCount", postRepository.countByAuthorId(user.getId()));
     return "profile";
 }
 

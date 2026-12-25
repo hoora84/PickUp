@@ -26,4 +26,6 @@ public class FollowRequest {
     public Long getId() { return id; }
     public Long getSenderId() { return senderId; }
     public Long getTargetId() { return targetId; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

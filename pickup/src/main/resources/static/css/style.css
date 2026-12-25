@@ -2221,3 +2221,41 @@ body {
 .request-delete:hover {
     background-color: #f5f5f5;
 }
+
+/* Numbers under the username */
+.profile-stats {
+    display: flex;
+    gap: 28px;
+    margin-top: 16px;
+   
+}
+
+.profile-stats div {
+    font-size: 20px;
+    color: #000000;
+    
+}
+
+.profile-stats strong {
+    font-weight: 700;
+    color: #000000;
+}
+
+.profile-stats span {
+    font-size: 18px;
+    color: #000000;
+    font-weight: 16px;
+}
+
+/* Numbers at the bottom of the profile card */
+.profile-header {
+    flex-wrap: wrap;
+}
+
+.profile-stats {
+    flex: 0 0 100%;
+    margin-top: 0;
+    padding-top: 20px;
+    padding-left: 148px;
+    border-top: 1px solid #eeeeee;
+}

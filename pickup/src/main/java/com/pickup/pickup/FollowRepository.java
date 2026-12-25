@@ -14,4 +14,7 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
 
     @Transactional
     void deleteByFollowerIdAndFollowingId(Long followerId, Long followingId);
+
+    long countByFollowerId(Long followerId);
+    long countByFollowingId(Long followingId);
 }
