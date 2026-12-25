@@ -44,16 +44,18 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+
 @Controller
 public class HomeController {
 
-        private final UserRepository userRepository;
+    private final UserRepository userRepository;
     private final FollowRepository followRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final AttachmentRepository attachmentRepository;
     private final PostRepository postRepository;
     private final SignalingHandler signalingHandler;
     private final PasswordEncoder passwordEncoder;
+    private final FollowRequestRepository followRequestRepository;
 
     private static final Set<String> BLOCKED_TYPES =
             Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
@@ -64,8 +66,9 @@ public class HomeController {
     private static final DateTimeFormatter POST_TIME =
             DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
-    public HomeController(UserRepository userRepository,
+        public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
+                          FollowRequestRepository followRequestRepository,
                           ChatMessageRepository chatMessageRepository,
                           AttachmentRepository attachmentRepository,
                           PostRepository postRepository,
@@ -73,6 +76,7 @@ public class HomeController {
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.followRepository = followRepository;
+        this.followRequestRepository = followRequestRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.attachmentRepository = attachmentRepository;
         this.postRepository = postRepository;
@@ -276,6 +280,11 @@ public String friends(HttpSession session, Model model) {
 
     model.addAttribute("mutualIds", mutualIds);
     model.addAttribute("historyIds", historyIds);
+
+    List<Long> requestedIds = followRequestRepository.findBySenderId(userId).stream()
+            .map(FollowRequest::getTargetId)
+            .toList();
+    model.addAttribute("requestedIds", requestedIds);
     return "friends";
 }
 
@@ -287,9 +296,9 @@ public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSess
         return ResponseEntity.badRequest().body("error");
     }
 
-    boolean theyFollowMe = followRepository.existsByFollowerIdAndFollowingId(targetId, userId);
-
+    // Already following: unfollow
     if (followRepository.existsByFollowerIdAndFollowingId(userId, targetId)) {
+        boolean theyFollowMe = followRepository.existsByFollowerIdAndFollowingId(targetId, userId);
         followRepository.deleteByFollowerIdAndFollowingId(userId, targetId);
         if (theyFollowMe) {
             signalingHandler.notifyContactChange(targetId, userId, false);
@@ -297,14 +306,16 @@ public ResponseEntity<String> toggleFollow(@PathVariable Long targetId, HttpSess
         return ResponseEntity.ok("unfollowed");
     }
 
-    followRepository.save(new Follow(userId, targetId));
-    if (theyFollowMe) {
-        signalingHandler.notifyContactChange(targetId, userId, true);
-        return ResponseEntity.ok("followed-mutual");
+    // A request was already sent: cancel it
+    if (followRequestRepository.existsBySenderIdAndTargetId(userId, targetId)) {
+        followRequestRepository.deleteBySenderIdAndTargetId(userId, targetId);
+        return ResponseEntity.ok("cancelled");
     }
-    return ResponseEntity.ok("followed");
-}
 
+    // Otherwise send a follow request
+    followRequestRepository.save(new FollowRequest(userId, targetId));
+    return ResponseEntity.ok("requested");
+}
 private MessageDto toDto(ChatMessage m, Long userId) {
     long age = Duration.between(m.getCreatedAt(), LocalDateTime.now()).getSeconds();
     long secondsLeft = Math.max(0, 60 - age);
@@ -606,6 +617,61 @@ public ResponseEntity<byte[]> postImage(@PathVariable Long id) {
             .contentType(MediaType.parseMediaType(attachment.getContentType()))
             .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)))
             .body(attachment.getData());
+}
+
+@GetMapping("/follow-requests")
+@ResponseBody
+public List<UserResult> followRequests(HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return List.of();
+    }
+
+    List<Long> senderIds = followRequestRepository.findByTargetIdOrderByIdDesc(userId).stream()
+            .map(FollowRequest::getSenderId)
+            .toList();
+
+    Map<Long, User> byId = userRepository.findAllById(senderIds).stream()
+            .collect(Collectors.toMap(User::getId, u -> u));
+
+    return senderIds.stream()
+            .filter(byId::containsKey)
+            .map(id -> {
+                User u = byId.get(id);
+                return new UserResult(u.getId(), u.getUsername(), u.getFullName(),
+                        u.getProfilePicture() != null);
+            })
+            .toList();
+}
+
+@PostMapping("/follow-requests/{senderId}/accept")
+@ResponseBody
+public ResponseEntity<String> acceptRequest(@PathVariable Long senderId, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null || !followRequestRepository.existsBySenderIdAndTargetId(senderId, userId)) {
+        return ResponseEntity.badRequest().body("error");
+    }
+
+    followRequestRepository.deleteBySenderIdAndTargetId(senderId, userId);
+    if (!followRepository.existsByFollowerIdAndFollowingId(senderId, userId)) {
+        followRepository.save(new Follow(senderId, userId));
+    }
+
+    boolean mutual = followRepository.existsByFollowerIdAndFollowingId(userId, senderId);
+    signalingHandler.notifyFollowAccepted(senderId, userId, mutual);
+    return ResponseEntity.ok("ok");
+}
+
+@PostMapping("/follow-requests/{senderId}/decline")
+@ResponseBody
+public ResponseEntity<String> declineRequest(@PathVariable Long senderId, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return ResponseEntity.badRequest().body("error");
+    }
+
+    followRequestRepository.deleteBySenderIdAndTargetId(senderId, userId);
+    return ResponseEntity.ok("ok");
 }
 
 @GetMapping("/logout")

@@ -147,6 +147,10 @@
     <!-- Right (empty for now) -->
     <aside class="follow-card">
         <h3 class="follow-title">Who to follow</h3>
+
+        <p class="request-label" id="requestLabel" hidden>Follow requests <span id="requestCount"></span></p>
+        <div class="request-list" id="requestList"></div>
+        <p class="empty-text request-empty" id="requestEmpty">No follow requests</p>
     </aside>
 
 </main>
@@ -434,6 +438,108 @@
     });
 
     clearPhoto();
+})();
+</script>
+
+<script>
+(function () {
+    const list = document.getElementById("requestList");
+    const empty = document.getElementById("requestEmpty");
+    const label = document.getElementById("requestLabel");
+    const countText = document.getElementById("requestCount");
+    let lastKey = "";
+
+    const headers = {};
+    headers[document.querySelector('meta[name="_csrf_header"]').content] =
+            document.querySelector('meta[name="_csrf"]').content;
+
+    function updateCount() {
+        const n = list.children.length;
+        countText.textContent = "(" + n + ")";
+        label.hidden = n === 0;
+        empty.hidden = n > 0;
+    }
+
+    function answer(id, action, row) {
+        row.classList.add("busy");
+        fetch("/follow-requests/" + id + "/" + action, { method: "POST", headers: headers })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                row.remove();
+                lastKey = "";
+                updateCount();
+            })
+            .catch(function () {
+                row.classList.remove("busy");
+                alert("Something went wrong. Please try again.");
+            });
+    }
+
+    function makeRow(u) {
+        const row = document.createElement("div");
+        row.className = "request-item";
+
+        const user = document.createElement("a");
+        user.className = "request-user";
+        user.href = "/u/" + encodeURIComponent(u.username);
+
+        const avatar = document.createElement("div");
+        avatar.className = "user-avatar";
+        if (u.hasPhoto) {
+            const img = document.createElement("img");
+            img.src = "/users/" + u.id + "/photo";
+            img.alt = "";
+            avatar.appendChild(img);
+        } else {
+            avatar.textContent = u.fullName.charAt(0).toUpperCase();
+        }
+
+        const name = document.createElement("span");
+        name.className = "user-name";
+        name.textContent = u.username;
+
+        user.appendChild(avatar);
+        user.appendChild(name);
+
+        const actions = document.createElement("div");
+        actions.className = "request-actions";
+
+        const confirmBtn = document.createElement("button");
+        confirmBtn.type = "button";
+        confirmBtn.className = "request-confirm";
+        confirmBtn.textContent = "Confirm";
+        confirmBtn.addEventListener("click", function () { answer(u.id, "accept", row); });
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "request-delete";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", function () { answer(u.id, "decline", row); });
+
+        actions.appendChild(confirmBtn);
+        actions.appendChild(deleteBtn);
+
+        row.appendChild(user);
+        row.appendChild(actions);
+        return row;
+    }
+
+    function load() {
+        fetch("/follow-requests")
+            .then(function (response) { return response.json(); })
+            .then(function (users) {
+                const key = users.map(function (u) { return u.id; }).join(",");
+                if (key === lastKey) return;      // nothing changed
+                lastKey = key;
+
+                list.innerHTML = "";
+                users.forEach(function (u) { list.appendChild(makeRow(u)); });
+                updateCount();
+            });
+    }
+
+    load();
+    setInterval(load, 10000);
 })();
 </script>
 

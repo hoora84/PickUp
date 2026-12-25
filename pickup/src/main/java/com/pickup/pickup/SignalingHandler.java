@@ -237,6 +237,11 @@ public class SignalingHandler extends TextWebSocketHandler {
         send(sessions.get(toUserId), aboutUserId + ":" + (mutual ? "C1" : "C0"));
     }
 
+    // Tell the sender of a follow request that it was confirmed
+    public void notifyFollowAccepted(Long senderId, Long accepterId, boolean mutual) {
+        send(sessions.get(senderId), accepterId + ":" + (mutual ? "Y1" : "Y0"));
+    }
+
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         Long userId = (Long) session.getAttributes().get("userId");

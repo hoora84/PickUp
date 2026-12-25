@@ -110,7 +110,10 @@
                       th:text="${#strings.toUpperCase(#strings.substring(u.fullName, 0, 1))}">A</span>
             </div>
             <span class="user-name" th:text="${u.username}">username</span>
-            <button type="button" class="follow-btn following" th:attr="data-id=${u.id}">Following</button>
+           <button type="button" class="follow-btn"
+                th:classappend="${followingIds.contains(u.id)} ? 'following' : (${requestedIds.contains(u.id)} ? 'requested')"
+                th:attr="data-id=${u.id},data-follows-me=${followerIds.contains(u.id)}"
+                th:text="${followingIds.contains(u.id)} ? 'Following' : (${requestedIds.contains(u.id)} ? 'Requested' : (${followerIds.contains(u.id)} ? 'Follow back' : 'Follow'))">Follow</button>
         </div>
     </div>
     <button type="button" class="more-btn" data-grid="followingGrid" hidden>More</button>
@@ -216,11 +219,13 @@
     applyLimit(followingGrid);
     }
 
-        function setButtons(id, isFollowing) {
+    function setButtons(id, state) {
         document.querySelectorAll('.follow-btn[data-id="' + id + '"]').forEach(function (b) {
-            b.textContent = isFollowing ? "Following"
+            b.textContent = state === "following" ? "Following"
+                          : state === "requested" ? "Requested"
                           : (b.dataset.followsMe === "true" ? "Follow back" : "Follow");
-            b.classList.toggle("following", isFollowing);
+            b.classList.toggle("following", state === "following");
+            b.classList.toggle("requested", state === "requested");
         });
     }
 
@@ -238,25 +243,24 @@
                 if (!response.ok) throw new Error("failed");
                 return response.text();
             })
-                        .then(function (result) {
-                if (result === "followed" || result === "followed-mutual") {
-                    setButtons(id, true);
-                    const source = document.querySelector('#panel-suggestions .user-card[data-card-id="' + id + '"]');
-                    const copy = source.cloneNode(true);
-                    copy.querySelector(".follow-btn").disabled = false;
-                    followingGrid.appendChild(copy);
+                    .then(function (result) {
+                if (result === "requested") {
+                    setButtons(id, "requested");
+                } else if (result === "cancelled") {
+                    setButtons(id, "none");
                 } else {
-                    setButtons(id, false);
+                    // unfollowed
+                    setButtons(id, "none");
                     const card = followingGrid.querySelector('.user-card[data-card-id="' + id + '"]');
                     if (card) card.remove();
-                }
-                updateFollowingPanel();
+                    updateFollowingPanel();
 
-                // Tell the chat list about it
-                document.dispatchEvent(new CustomEvent("contactchange", {
-                    detail: { id: Number(id), mutual: result === "followed-mutual" }
-                }));
+                    document.dispatchEvent(new CustomEvent("contactchange", {
+                        detail: { id: Number(id), mutual: false }
+                    }));
+                }
             })
+            
             .catch(function () {
                 alert("Something went wrong. Please try again.");
             })
