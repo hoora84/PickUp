@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title th:text="${ogTitle}">Post - Pickup</title>
+
+    <!-- What WhatsApp, Facebook and others show in the link preview -->
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Pickup">
+    <meta property="og:title" th:content="${ogTitle}">
+    <meta property="og:description" th:content="${ogDescription}">
+    <meta property="og:url" th:content="${pageUrl}">
+    <meta property="og:image" th:if="${ogImage}" th:content="${ogImage}">
+
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <nav class="navbar">
+        <div class="nav-logo">
+            <a href="/">Pickup</a>
+        </div>
+
+        <div class="nav-buttons" th:if="${loggedIn}">
+            <a href="/feed" class="signup-btn">Open feed</a>
+        </div>
+        <div class="nav-buttons" th:unless="${loggedIn}">
+            <a href="/login" class="login-btn">Log in</a>
+            <a href="/signup" class="signup-btn">Sign up</a>
+        </div>
+    </nav>
+
+    <main class="single-post">
+
+        <article class="post-item">
+            <div class="post-item-head">
+                <div class="user-avatar">
+                    <img th:if="${p.authorHasPhoto()}"
+                         th:src="@{/users/{id}/photo(id=${p.authorId()})}" alt="">
+                    <span th:unless="${p.authorHasPhoto()}" th:text="${p.initial()}">A</span>
+                </div>
+                <div class="post-item-who">
+                    <a class="post-author-link" th:href="@{/u/{name}(name=${p.username()})}"
+                       th:text="${p.username()}">username</a>
+                    <small th:text="${p.time()}">time</small>
+                </div>
+                <span class="post-topic" th:if="${!#strings.isEmpty(p.topic())}" th:text="${p.topic()}">Topic</span>
+            </div>
+
+            <h3 class="post-item-title" th:if="${!#strings.isEmpty(p.title())}" th:text="${p.title()}">Title</h3>
+            <p class="post-item-text" th:if="${!#strings.isEmpty(p.text())}" th:text="${p.text()}">Text</p>
+            <img class="post-item-image" th:if="${p.hasImage()}"
+                 th:src="@{/posts/{id}/image(id=${p.id()})}" alt="Post image">
+        </article>
+
+        <p class="single-post-note" th:unless="${loggedIn}">
+            Join Pickup to like and comment on posts. <a href="/signup">Create an account</a>
+        </p>
+
+    </main>
+
+</body>
+</html>

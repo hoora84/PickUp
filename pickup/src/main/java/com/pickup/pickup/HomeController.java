@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.HashMap;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 
 
@@ -871,6 +872,31 @@ public ResponseEntity<String> toggleCommentLike(@PathVariable Long id, HttpSessi
         state = "liked";
     }
     return ResponseEntity.ok(state + ":" + commentLikeRepository.countByCommentId(id));
+}
+
+@GetMapping("/p/{id}")
+public String postPage(@PathVariable Long id, HttpSession session, Model model) {
+    Post post = postRepository.findById(id).orElse(null);
+    User author = (post == null) ? null : userRepository.findById(post.getAuthorId()).orElse(null);
+    if (post == null || author == null) {
+        return "redirect:/";
+    }
+
+    String base = ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
+
+    String description = (post.getText() != null && !post.getText().isBlank())
+            ? post.getText() : "A post on Pickup";
+    if (description.length() > 150) {
+        description = description.substring(0, 150) + "...";
+    }
+
+    model.addAttribute("p", toFeedPost(post, author, 0L, false, 0L));
+    model.addAttribute("loggedIn", session.getAttribute("userId") != null);
+    model.addAttribute("ogTitle", author.getUsername() + " on Pickup");
+    model.addAttribute("ogDescription", description);
+    model.addAttribute("ogImage", post.getImageId() != null ? base + "/posts/" + post.getId() + "/image" : null);
+    model.addAttribute("pageUrl", base + "/p/" + post.getId());
+    return "post";
 }
 
 @GetMapping("/logout")

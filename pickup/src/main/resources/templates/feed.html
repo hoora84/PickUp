@@ -166,7 +166,7 @@
                         Save
                     </button>
 
-                    <button type="button" class="post-action">
+                    <button type="button" class="post-action post-share" th:attr="data-id=${p.id()}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                              stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="18" cy="5" r="3"></circle>
@@ -1015,6 +1015,98 @@
         section.hidden = !section.hidden;
         if (!section.hidden) section.querySelector(".comment-input").focus();
     });
+})();
+</script>
+
+<!-- Share post window -->
+<div class="pic-overlay" id="shareModal" hidden>
+    <div class="pic-box">
+
+        <button type="button" class="pic-close" id="shareClose" aria-label="Close">&times;</button>
+
+        <h2 class="pic-title">Share post</h2>
+        <p class="pic-subtext">Send this post to your friends</p>
+
+        <div class="share-grid">
+            <a href="#" target="_blank" rel="noopener" class="share-option share-whatsapp" id="shareWhatsapp">WhatsApp</a>
+            <a href="#" target="_blank" rel="noopener" class="share-option share-facebook" id="shareFacebook">Facebook</a>
+            <a href="#" target="_blank" rel="noopener" class="share-option share-x" id="shareX">X</a>
+            <a href="#" target="_blank" rel="noopener" class="share-option share-telegram" id="shareTelegram">Telegram</a>
+            <a href="#" class="share-option share-email" id="shareEmail">Email</a>
+        </div>
+
+        <div class="share-link-row">
+            <input type="text" id="shareLink" readonly>
+            <button type="button" class="pic-primary share-copy" id="copyBtn">Copy link</button>
+        </div>
+
+        <button type="button" class="pic-cancel" id="moreBtn" hidden>More options...</button>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modal = document.getElementById("shareModal");
+    const linkInput = document.getElementById("shareLink");
+    const copyBtn = document.getElementById("copyBtn");
+    const moreBtn = document.getElementById("moreBtn");
+    const q = encodeURIComponent;
+
+    let currentUrl = "";
+    let currentText = "";
+
+    function openShare(postId, text) {
+        currentUrl = window.location.origin + "/p/" + postId;
+        currentText = text;
+
+        linkInput.value = currentUrl;
+        document.getElementById("shareWhatsapp").href = "https://wa.me/?text=" + q(currentText + " " + currentUrl);
+        document.getElementById("shareFacebook").href = "https://www.facebook.com/sharer/sharer.php?u=" + q(currentUrl);
+        document.getElementById("shareX").href = "https://twitter.com/intent/tweet?text=" + q(currentText) + "&url=" + q(currentUrl);
+        document.getElementById("shareTelegram").href = "https://t.me/share/url?url=" + q(currentUrl) + "&text=" + q(currentText);
+        document.getElementById("shareEmail").href = "mailto:?subject=" + q("A post on Pickup") + "&body=" + q(currentText + " " + currentUrl);
+
+        copyBtn.textContent = "Copy link";
+        modal.hidden = false;
+    }
+
+    function closeShare() {
+        modal.hidden = true;
+    }
+
+    // Any Share button under a post
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest(".post-share");
+        if (!btn) return;
+
+        const who = btn.closest(".post-item").querySelector(".post-author-link").textContent;
+        openShare(btn.dataset.id, "Check out " + who + "'s post on Pickup!");
+    });
+
+    document.getElementById("shareClose").addEventListener("click", closeShare);
+
+    modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeShare();
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeShare();
+    });
+
+    copyBtn.addEventListener("click", function () {
+        navigator.clipboard.writeText(currentUrl).then(function () {
+            copyBtn.textContent = "Copied!";
+            setTimeout(function () { copyBtn.textContent = "Copy link"; }, 2000);
+        });
+    });
+
+    // The phone or computer's own share menu, when the browser supports it
+    if (navigator.share) {
+        moreBtn.hidden = false;
+        moreBtn.addEventListener("click", function () {
+            navigator.share({ title: "Pickup", text: currentText, url: currentUrl }).catch(function () {});
+        });
+    }
 })();
 </script>
 

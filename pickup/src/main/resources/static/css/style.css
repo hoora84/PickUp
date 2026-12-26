@@ -2573,3 +2573,23 @@ body {
     font-weight: 600;
     color: #000000;
 }
+
+/* A single shared post */
+.single-post {
+    max-width: 640px;
+    margin: 30px auto;
+    padding: 0 20px;
+}
+
+.single-post-note {
+    margin-top: 18px;
+    font-size: 14px;
+    text-align: center;
+    color: #8a8a8a;
+}
+
+.single-post-note a {
+    color: #6c3ce9;
+    font-weight: 600;
+    text-decoration: none;
+}
