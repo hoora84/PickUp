@@ -2505,3 +2505,20 @@ body {
     color: #8a8a8a;
     cursor: pointer;
 }
+
+/* View replies link */
+.view-replies {
+    align-self: flex-start;
+    margin-left: 44px;
+    padding: 0;
+    background: none;
+    border: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: #8a8a8a;
+    cursor: pointer;
+}
+
+.view-replies:hover {
+    color: #6c3ce9;
+}

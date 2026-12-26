@@ -738,6 +738,8 @@
         let lastKey = "";
         let replyTarget = null;     // the comment I am answering: { threadId, parentId, text }
 
+        const expanded = {};        // which threads have their replies open
+
         const ctx = {
             refresh: refresh,
             openReply: function (c) {
@@ -794,6 +796,7 @@
                 fetch("/posts/" + postId + "/comments", { method: "POST", headers: headers, body: data })
                     .then(function (response) {
                         if (!response.ok) throw new Error("failed");
+                        expanded[replyTarget.threadId] = true;
                         replyTarget = null;
                         return refresh();
                     })
@@ -854,13 +857,39 @@
                 thread.dataset.id = c.id;
                 thread.appendChild(makeComment(c, ctx));
 
+                const replyList = repliesByParent[c.id] || [];
+
                 const replies = document.createElement("div");
                 replies.className = "comment-replies";
-                (repliesByParent[c.id] || []).forEach(function (r) {
+                replyList.forEach(function (r) {
                     replies.appendChild(makeComment(r, ctx));
                 });
-                thread.appendChild(replies);
 
+                if (replyList.length > 0) {
+                    const toggle = document.createElement("button");
+                    toggle.type = "button";
+                    toggle.className = "view-replies";
+
+                    const paint = function () {
+                        const open = !!expanded[c.id];
+                        replies.hidden = !open;
+                        toggle.textContent = open
+                                ? "Hide replies"
+                                : (replyList.length === 1
+                                        ? "View reply (1)"
+                                        : "View replies (" + replyList.length + ")");
+                    };
+
+                    toggle.addEventListener("click", function () {
+                        expanded[c.id] = !expanded[c.id];
+                        paint();
+                    });
+                    paint();
+
+                    thread.appendChild(toggle);
+                }
+
+                thread.appendChild(replies);
                 list.appendChild(thread);
             });
 
