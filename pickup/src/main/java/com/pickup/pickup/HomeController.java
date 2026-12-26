@@ -747,7 +747,8 @@ private CommentView toCommentView(PostComment c, User author, Post post, Long us
             author.getFullName().substring(0, 1).toUpperCase(),
             author.getProfilePicture() != null,
             c.getText(), c.getCreatedAt().format(POST_TIME),
-            c.getUserId().equals(userId) || post.getAuthorId().equals(userId));
+            c.getUserId().equals(userId) || post.getAuthorId().equals(userId),
+            c.getParentId());
 }
 
 @GetMapping("/posts/{id}/comments")
@@ -776,6 +777,7 @@ public List<CommentView> comments(@PathVariable Long id, HttpSession session) {
 @ResponseBody
 public ResponseEntity<CommentView> addComment(@PathVariable Long id,
                                               @RequestParam String text,
+                                              @RequestParam(required = false) Long parentId,
                                               HttpSession session) {
     Long userId = (Long) session.getAttribute("userId");
     Post post = postRepository.findById(id).orElse(null);
@@ -786,12 +788,22 @@ public ResponseEntity<CommentView> addComment(@PathVariable Long id,
         return ResponseEntity.badRequest().build();
     }
 
+    // A reply always belongs to the main comment of its thread
+    Long threadId = null;
+    if (parentId != null) {
+        PostComment parent = postCommentRepository.findById(parentId).orElse(null);
+        if (parent == null || !parent.getPostId().equals(id)) {
+            return ResponseEntity.badRequest().build();
+        }
+        threadId = (parent.getParentId() != null) ? parent.getParentId() : parent.getId();
+    }
+
     User me = userRepository.findById(userId).orElse(null);
     if (me == null) {
         return ResponseEntity.badRequest().build();
     }
 
-    PostComment saved = postCommentRepository.save(new PostComment(id, userId, text));
+    PostComment saved = postCommentRepository.save(new PostComment(id, userId, text, threadId));
     return ResponseEntity.ok(toCommentView(saved, me, post, userId));
 }
 
@@ -811,6 +823,9 @@ public ResponseEntity<String> deleteComment(@PathVariable Long id, HttpSession s
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body("error");
     }
 
+    if (comment.getParentId() == null) {
+        postCommentRepository.deleteByParentId(comment.getId());
+    }
     postCommentRepository.delete(comment);
     return ResponseEntity.ok("ok");
 }

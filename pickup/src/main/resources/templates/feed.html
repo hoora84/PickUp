@@ -644,7 +644,8 @@
         return div;
     }
 
-    function makeComment(c, btn) {
+    // One comment or one reply
+    function makeComment(c, ctx) {
         const row = document.createElement("div");
         row.className = "comment-item";
         row.appendChild(makeAvatar(c));
@@ -673,18 +674,25 @@
         time.textContent = c.time;
         meta.appendChild(time);
 
+        const reply = document.createElement("button");
+        reply.type = "button";
+        reply.className = "comment-reply-btn";
+        reply.textContent = "Reply";
+        reply.addEventListener("click", function () { ctx.openReply(c); });
+        meta.appendChild(reply);
+
         if (c.canDelete) {
             const del = document.createElement("button");
             del.type = "button";
             del.className = "comment-delete";
             del.textContent = "Delete";
             del.addEventListener("click", function () {
-                if (!confirm("Delete this comment?")) return;
+                const question = c.parentId ? "Delete this reply?" : "Delete this comment and its replies?";
+                if (!confirm(question)) return;
                 fetch("/comments/" + c.id + "/delete", { method: "POST", headers: headers })
                     .then(function (response) {
                         if (!response.ok) throw new Error("failed");
-                        row.remove();
-                        setCount(btn, Math.max(0, Number(btn.dataset.count) - 1));
+                        ctx.refresh();
                     })
                     .catch(function () { alert("Something went wrong. Please try again."); });
             });
@@ -727,6 +735,18 @@
         section.appendChild(list);
         section.appendChild(form);
 
+        let lastKey = "";
+        let replyTarget = null;     // the comment I am answering: { threadId, parentId, text }
+
+        const ctx = {
+            refresh: refresh,
+            openReply: function (c) {
+                replyTarget = { threadId: c.parentId || c.id, parentId: c.id, text: "@" + c.username + " " };
+                const thread = list.querySelector('.comment-thread[data-id="' + replyTarget.threadId + '"]');
+                if (thread) showReplyForm(thread, true);
+            }
+        };
+
         function showEmptyNote() {
             const note = document.createElement("p");
             note.className = "comment-empty";
@@ -734,7 +754,80 @@
             list.appendChild(note);
         }
 
-        let lastKey = "";
+        // The small box where I write a reply
+        function showReplyForm(thread, focus) {
+            list.querySelectorAll(".reply-form").forEach(function (f) { f.remove(); });
+
+            const replyForm = document.createElement("div");
+            replyForm.className = "comment-form reply-form";
+
+            const avatar = document.querySelector(".profile-avatar").cloneNode(true);
+            avatar.className = "user-avatar";
+
+            const replyInput = document.createElement("input");
+            replyInput.type = "text";
+            replyInput.className = "comment-input";
+            replyInput.placeholder = "Write a reply...";
+            replyInput.maxLength = 300;
+            replyInput.value = replyTarget.text;
+
+            const replySend = document.createElement("button");
+            replySend.type = "button";
+            replySend.className = "comment-send";
+            replySend.textContent = "Reply";
+            replySend.disabled = replyInput.value.trim() === "";
+
+            const replyCancel = document.createElement("button");
+            replyCancel.type = "button";
+            replyCancel.className = "comment-cancel";
+            replyCancel.textContent = "Cancel";
+
+            function submitReply() {
+                const value = replyInput.value.trim();
+                if (!value) return;
+
+                const data = new FormData();
+                data.append("text", value);
+                data.append("parentId", replyTarget.parentId);
+                replySend.disabled = true;
+
+                fetch("/posts/" + postId + "/comments", { method: "POST", headers: headers, body: data })
+                    .then(function (response) {
+                        if (!response.ok) throw new Error("failed");
+                        replyTarget = null;
+                        return refresh();
+                    })
+                    .catch(function () {
+                        replySend.disabled = false;
+                        alert("Could not post your reply. Please try again.");
+                    });
+            }
+
+            replyInput.addEventListener("input", function () {
+                replyTarget.text = replyInput.value;
+                replySend.disabled = replyInput.value.trim() === "";
+            });
+            replyInput.addEventListener("keydown", function (e) {
+                if (e.key === "Enter") submitReply();
+                if (e.key === "Escape") replyCancel.click();
+            });
+            replySend.addEventListener("click", submitReply);
+            replyCancel.addEventListener("click", function () {
+                replyTarget = null;
+                replyForm.remove();
+            });
+
+            replyForm.appendChild(avatar);
+            replyForm.appendChild(replyInput);
+            replyForm.appendChild(replySend);
+            replyForm.appendChild(replyCancel);
+            thread.appendChild(replyForm);
+
+            if (focus) {
+                replyInput.focus();
+                replyInput.setSelectionRange(replyInput.value.length, replyInput.value.length);
+            }
+        }
 
         // Draw the list again, but only when something changed
         function renderList(items) {
@@ -743,17 +836,50 @@
             lastKey = key;
 
             const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+            const replyHadFocus = !!(document.activeElement && document.activeElement.closest
+                    && document.activeElement.closest(".reply-form"));
+
+            const repliesByParent = {};
+            items.filter(function (c) { return c.parentId; }).forEach(function (c) {
+                (repliesByParent[c.parentId] = repliesByParent[c.parentId] || []).push(c);
+            });
+            const mainComments = items.filter(function (c) { return !c.parentId; });
 
             list.innerHTML = "";
-            if (items.length === 0) showEmptyNote();
-            items.forEach(function (c) { list.appendChild(makeComment(c, btn)); });
+            if (mainComments.length === 0) showEmptyNote();
+
+            mainComments.forEach(function (c) {
+                const thread = document.createElement("div");
+                thread.className = "comment-thread";
+                thread.dataset.id = c.id;
+                thread.appendChild(makeComment(c, ctx));
+
+                const replies = document.createElement("div");
+                replies.className = "comment-replies";
+                (repliesByParent[c.id] || []).forEach(function (r) {
+                    replies.appendChild(makeComment(r, ctx));
+                });
+                thread.appendChild(replies);
+
+                list.appendChild(thread);
+            });
+
+            // Keep my open reply box (and what I typed) after the list is redrawn
+            if (replyTarget) {
+                const thread = list.querySelector('.comment-thread[data-id="' + replyTarget.threadId + '"]');
+                if (thread) {
+                    showReplyForm(thread, replyHadFocus);
+                } else {
+                    replyTarget = null;
+                }
+            }
 
             if (atBottom) list.scrollTop = list.scrollHeight;
             setCount(btn, items.length);
         }
 
         function refresh() {
-            fetch("/posts/" + postId + "/comments")
+            return fetch("/posts/" + postId + "/comments")
                 .then(function (response) { return response.json(); })
                 .then(renderList);
         }
@@ -765,26 +891,23 @@
             if (!section.hidden) refresh();
         }, 5000);
 
+        // A new main comment
         function submit() {
             const value = input.value.trim();
             if (!value) return;
 
-            const body = new FormData();
-            body.append("text", value);
+            const data = new FormData();
+            data.append("text", value);
             send.disabled = true;
 
-            fetch("/posts/" + postId + "/comments", { method: "POST", headers: headers, body: body })
+            fetch("/posts/" + postId + "/comments", { method: "POST", headers: headers, body: data })
                 .then(function (response) {
                     if (!response.ok) throw new Error("failed");
-                    return response.json();
-                })
-                .then(function (c) {
-                    const note = list.querySelector(".comment-empty");
-                    if (note) note.remove();
-                    list.appendChild(makeComment(c, btn));
-                    list.scrollTop = list.scrollHeight;
                     input.value = "";
-                    setCount(btn, Number(btn.dataset.count) + 1);
+                    return refresh();
+                })
+                .then(function () {
+                    list.scrollTop = list.scrollHeight;
                 })
                 .catch(function () {
                     alert("Could not post your comment. Please try again.");

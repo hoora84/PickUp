@@ -14,6 +14,7 @@ public class PostComment {
 
     private Long postId;
     private Long userId;
+    private Long parentId;
 
     @Column(length = 300)
     private String text;
@@ -22,10 +23,11 @@ public class PostComment {
 
     public PostComment() {}
 
-    public PostComment(Long postId, Long userId, String text) {
+        public PostComment(Long postId, Long userId, String text, Long parentId) {
         this.postId = postId;
         this.userId = userId;
         this.text = text;
+        this.parentId = parentId;
     }
 
     public Long getId() { return id; }
@@ -33,4 +35,5 @@ public class PostComment {
     public Long getUserId() { return userId; }
     public String getText() { return text; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public Long getParentId() { return parentId; }
 }
