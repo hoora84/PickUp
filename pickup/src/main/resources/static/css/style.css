@@ -2522,3 +2522,54 @@ body {
 .view-replies:hover {
     color: #6c3ce9;
 }
+
+/* Like button on a comment */
+.comment-like {
+    margin-left: auto;
+    padding-top: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.comment-like-btn {
+    width: 24px;
+    height: 24px;
+    padding: 3px;
+    background: none;
+    border: none;
+    border-radius: 50%;
+    color: #8a8a8a;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.comment-like-btn svg {
+    width: 100%;
+    height: 100%;
+}
+
+.comment-like-btn:hover {
+    background-color: #fdecea;
+    color: #e53935;
+}
+
+.comment-like-btn.liked {
+    color: #e53935;
+}
+
+.comment-like-btn.liked svg {
+    fill: currentColor;
+}
+
+.comment-like-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.comment-like-count {
+    font-size: 12px;
+    font-weight: 600;
+    color: #000000;
+}

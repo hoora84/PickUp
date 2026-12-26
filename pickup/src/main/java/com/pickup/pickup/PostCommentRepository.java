@@ -17,4 +17,6 @@ public interface PostCommentRepository extends JpaRepository<PostComment, Long> 
 
     @Transactional
     void deleteByParentId(Long parentId);
+
+    List<PostComment> findByParentId(Long parentId);
 }

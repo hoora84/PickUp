@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 import java.util.HashMap;
 
 
+
 @Controller
 public class HomeController {
 
@@ -58,7 +59,8 @@ public class HomeController {
     private final PasswordEncoder passwordEncoder;
     private final FollowRequestRepository followRequestRepository;
     private final PostLikeRepository postLikeRepository;
-        private final PostCommentRepository postCommentRepository;
+    private final PostCommentRepository postCommentRepository;
+    private final CommentLikeRepository commentLikeRepository;
 
     private static final Set<String> BLOCKED_TYPES =
             Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
@@ -69,7 +71,7 @@ public class HomeController {
     private static final DateTimeFormatter POST_TIME =
             DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
-                public HomeController(UserRepository userRepository,
+                    public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
                           FollowRequestRepository followRequestRepository,
                           ChatMessageRepository chatMessageRepository,
@@ -77,6 +79,7 @@ public class HomeController {
                           PostRepository postRepository,
                           PostLikeRepository postLikeRepository,
                           PostCommentRepository postCommentRepository,
+                          CommentLikeRepository commentLikeRepository,
                           SignalingHandler signalingHandler,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -87,6 +90,7 @@ public class HomeController {
         this.postRepository = postRepository;
         this.postLikeRepository = postLikeRepository;
         this.postCommentRepository = postCommentRepository;
+        this.commentLikeRepository = commentLikeRepository;
         this.signalingHandler = signalingHandler;
         this.passwordEncoder = passwordEncoder;
     }
@@ -742,13 +746,14 @@ private boolean canSee(Post post, Long userId) {
             || followRepository.existsByFollowerIdAndFollowingId(userId, post.getAuthorId());
 }
 
-private CommentView toCommentView(PostComment c, User author, Post post, Long userId) {
+private CommentView toCommentView(PostComment c, User author, Post post, Long userId,
+                                  long likes, boolean liked) {
     return new CommentView(c.getId(), author.getId(), author.getUsername(),
             author.getFullName().substring(0, 1).toUpperCase(),
             author.getProfilePicture() != null,
             c.getText(), c.getCreatedAt().format(POST_TIME),
             c.getUserId().equals(userId) || post.getAuthorId().equals(userId),
-            c.getParentId());
+            c.getParentId(), likes, liked);
 }
 
 @GetMapping("/posts/{id}/comments")
@@ -767,9 +772,21 @@ public List<CommentView> comments(@PathVariable Long id, HttpSession session) {
             .stream()
             .collect(Collectors.toMap(User::getId, u -> u));
 
+    List<Long> commentIds = list.stream().map(PostComment::getId).toList();
+    List<CommentLike> likes = commentIds.isEmpty()
+            ? List.of() : commentLikeRepository.findByCommentIdIn(commentIds);
+
+    Map<Long, Long> likeCounts = likes.stream()
+            .collect(Collectors.groupingBy(CommentLike::getCommentId, Collectors.counting()));
+    Set<Long> likedByMe = likes.stream()
+            .filter(l -> l.getUserId().equals(userId))
+            .map(CommentLike::getCommentId)
+            .collect(Collectors.toSet());
+
     return list.stream()
             .filter(c -> authors.containsKey(c.getUserId()))
-            .map(c -> toCommentView(c, authors.get(c.getUserId()), post, userId))
+            .map(c -> toCommentView(c, authors.get(c.getUserId()), post, userId,
+                    likeCounts.getOrDefault(c.getId(), 0L), likedByMe.contains(c.getId())))
             .toList();
 }
 
@@ -804,7 +821,7 @@ public ResponseEntity<CommentView> addComment(@PathVariable Long id,
     }
 
     PostComment saved = postCommentRepository.save(new PostComment(id, userId, text, threadId));
-    return ResponseEntity.ok(toCommentView(saved, me, post, userId));
+    return ResponseEntity.ok(toCommentView(saved, me, post, userId, 0L, false));
 }
 
 @PostMapping("/comments/{id}/delete")
@@ -824,10 +841,36 @@ public ResponseEntity<String> deleteComment(@PathVariable Long id, HttpSession s
     }
 
     if (comment.getParentId() == null) {
+        for (PostComment reply : postCommentRepository.findByParentId(comment.getId())) {
+            commentLikeRepository.deleteByCommentId(reply.getId());
+        }
         postCommentRepository.deleteByParentId(comment.getId());
     }
+    commentLikeRepository.deleteByCommentId(comment.getId());
     postCommentRepository.delete(comment);
     return ResponseEntity.ok("ok");
+}
+
+@PostMapping("/comments/{id}/like")
+@ResponseBody
+public ResponseEntity<String> toggleCommentLike(@PathVariable Long id, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    PostComment comment = postCommentRepository.findById(id).orElse(null);
+    Post post = (comment == null) ? null : postRepository.findById(comment.getPostId()).orElse(null);
+
+    if (userId == null || comment == null || post == null || !canSee(post, userId)) {
+        return ResponseEntity.badRequest().body("error");
+    }
+
+    String state;
+    if (commentLikeRepository.existsByCommentIdAndUserId(id, userId)) {
+        commentLikeRepository.deleteByCommentIdAndUserId(id, userId);
+        state = "unliked";
+    } else {
+        commentLikeRepository.save(new CommentLike(id, userId));
+        state = "liked";
+    }
+    return ResponseEntity.ok(state + ":" + commentLikeRepository.countByCommentId(id));
 }
 
 @GetMapping("/logout")
