@@ -2593,3 +2593,87 @@ body {
     font-weight: 600;
     text-decoration: none;
 }
+
+/* Settings page */
+.settings-page {
+    margin: 24px 0;
+    padding: 0 7%;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.settings-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #000000;
+}
+
+.settings-card {
+    padding: 24px 28px;
+    background-color: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+}
+
+.settings-card h2 {
+    font-size: 20px;
+    color: #000000;
+}
+
+.settings-sub {
+    margin: 4px 0 18px;
+    font-size: 14px;
+    color: #8a8a8a;
+}
+
+.settings-form label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #333333;
+}
+
+.settings-form input {
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border: 1px solid #cccccc;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+.settings-form input:focus {
+    outline: none;
+    border-color: #6c3ce9;
+}
+
+.settings-save {
+    padding: 11px 24px;
+    background-color: #6c3ce9;
+    border: none;
+    border-radius: 8px;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.settings-save:hover {
+    background-color: #5529c7;
+}
+
+.settings-form input {
+    max-width: 520px;
+}
+
+.settings-form input {
+    display: block;
+}
+
+.settings-save {
+    display: block;
+    margin-top: 8px;
+}

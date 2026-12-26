@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Settings - Pickup</title>
+
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <!-- Top navbar -->
+    <nav class="feed-navbar">
+        <div class="nav-logo">
+            <a href="/feed">Pickup</a>
+        </div>
+    </nav>
+
+    <main class="settings-page">
+
+        <h1 class="settings-title">Settings</h1>
+
+        <!-- Profile information -->
+        <section class="settings-card">
+            <h2>Profile information</h2>
+            <p class="settings-sub">Change your name, username and email.</p>
+
+            <p class="success-message" th:if="${saved == 'profile'}">Your profile was saved.</p>
+            <p class="server-error" th:if="${profileError}" th:text="${profileError}"></p>
+
+            <form class="settings-form" method="post" th:action="@{/settings/profile}">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+
+                <label for="fullName">Full name</label>
+                <input type="text" id="fullName" name="fullName" th:value="${fullName}" maxlength="100" required>
+
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" th:value="${username}" maxlength="30" required>
+
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" th:value="${email}" required>
+
+                <button type="submit" class="settings-save">Save changes</button>
+            </form>
+        </section>
+
+        <!-- Change password -->
+        <section class="settings-card">
+            <h2>Change password</h2>
+            <p class="settings-sub">Use at least 6 characters.</p>
+
+            <p class="success-message" th:if="${saved == 'password'}">Your password was changed.</p>
+            <p class="server-error" th:if="${passwordError}" th:text="${passwordError}"></p>
+
+            <form class="settings-form" method="post" th:action="@{/settings/password}">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+
+                <label for="currentPassword">Current password</label>
+                <input type="password" id="currentPassword" name="currentPassword" required>
+
+                <label for="newPassword">New password</label>
+                <input type="password" id="newPassword" name="newPassword" minlength="6" required>
+
+                <label for="confirmPassword">Confirm new password</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" minlength="6" required>
+
+                <button type="submit" class="settings-save">Update password</button>
+            </form>
+        </section>
+
+    </main>
+
+</body>
+</html>

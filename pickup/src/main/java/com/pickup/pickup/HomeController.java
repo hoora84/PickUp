@@ -899,6 +899,102 @@ public String postPage(@PathVariable Long id, HttpSession session, Model model) 
     return "post";
 }
 
+private void fillSettings(Model model, User user) {
+    model.addAttribute("fullName", user.getFullName());
+    model.addAttribute("username", user.getUsername());
+    model.addAttribute("email", user.getEmail());
+}
+
+@GetMapping("/settings")
+public String settings(@RequestParam(required = false) String saved,
+                       HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    User user = (userId == null) ? null : userRepository.findById(userId).orElse(null);
+    if (user == null) {
+        return "redirect:/login";
+    }
+
+    fillSettings(model, user);
+    model.addAttribute("saved", saved);
+    return "settings";
+}
+
+@PostMapping("/settings/profile")
+public String saveProfile(@RequestParam String fullName,
+                          @RequestParam String username,
+                          @RequestParam String email,
+                          HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    User user = (userId == null) ? null : userRepository.findById(userId).orElse(null);
+    if (user == null) {
+        return "redirect:/login";
+    }
+
+    fullName = fullName.trim();
+    username = username.trim();
+    email = email.trim().toLowerCase();
+
+    String error = null;
+    if (fullName.isEmpty() || username.isEmpty() || email.isEmpty()) {
+        error = "Please fill in all fields.";
+    } else if (fullName.length() > 100 || username.length() > 30) {
+        error = "The name or username is too long.";
+    } else if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+        error = "Please enter a valid email address.";
+    } else if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
+        error = "This username is already taken.";
+    } else if (!email.equals(user.getEmail()) && userRepository.existsByEmail(email)) {
+        error = "This email is already registered.";
+    }
+
+    if (error != null) {
+        model.addAttribute("fullName", fullName);
+        model.addAttribute("username", username);
+        model.addAttribute("email", email);
+        model.addAttribute("profileError", error);
+        return "settings";
+    }
+
+    user.setFullName(fullName);
+    user.setUsername(username);
+    user.setEmail(email);
+    userRepository.save(user);
+    return "redirect:/settings?saved=profile";
+}
+
+@PostMapping("/settings/password")
+public String changePassword(@RequestParam String currentPassword,
+                             @RequestParam String newPassword,
+                             @RequestParam String confirmPassword,
+                             HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    User user = (userId == null) ? null : userRepository.findById(userId).orElse(null);
+    if (user == null) {
+        return "redirect:/login";
+    }
+
+    String error = null;
+    if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+        error = "Your current password is incorrect.";
+    } else if (newPassword.length() < 6) {
+        error = "The new password must be at least 6 characters.";
+    } else if (!newPassword.equals(confirmPassword)) {
+        error = "The new passwords do not match.";
+    } else if (passwordEncoder.matches(newPassword, user.getPassword())) {
+        error = "The new password must be different from the current one.";
+    }
+
+    if (error != null) {
+        fillSettings(model, user);
+        model.addAttribute("passwordError", error);
+        return "settings";
+    }
+
+    user.setPassword(passwordEncoder.encode(newPassword));
+    userRepository.save(user);
+    return "redirect:/settings?saved=password";
+}
+
 @GetMapping("/logout")
 public String logout(HttpSession session) {
     session.invalidate();
