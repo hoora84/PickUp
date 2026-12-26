@@ -734,12 +734,36 @@
             list.appendChild(note);
         }
 
-        fetch("/posts/" + postId + "/comments")
-            .then(function (response) { return response.json(); })
-            .then(function (items) {
-                if (items.length === 0) showEmptyNote();
-                items.forEach(function (c) { list.appendChild(makeComment(c, btn)); });
-            });
+        let lastKey = "";
+
+        // Draw the list again, but only when something changed
+        function renderList(items) {
+            const key = items.map(function (c) { return c.id; }).join(",");
+            if (key === lastKey) return;
+            lastKey = key;
+
+            const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+
+            list.innerHTML = "";
+            if (items.length === 0) showEmptyNote();
+            items.forEach(function (c) { list.appendChild(makeComment(c, btn)); });
+
+            if (atBottom) list.scrollTop = list.scrollHeight;
+            setCount(btn, items.length);
+        }
+
+        function refresh() {
+            fetch("/posts/" + postId + "/comments")
+                .then(function (response) { return response.json(); })
+                .then(renderList);
+        }
+
+        refresh();
+
+        // While the section is open, look for new comments every 5 seconds
+        setInterval(function () {
+            if (!section.hidden) refresh();
+        }, 5000);
 
         function submit() {
             const value = input.value.trim();
