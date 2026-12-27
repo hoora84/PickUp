@@ -2745,3 +2745,14 @@ body {
     border-radius: 3px;
     background-color: #6c3ce9;
 }
+
+/* Icons at the right end of the top bar, all grey */
+.feed-nav-right {
+    justify-content: flex-end;
+    margin-left: 0;
+}
+
+.nav-icon:hover {
+    background-color: #f5f5f5;
+    color: #555555;
+}
