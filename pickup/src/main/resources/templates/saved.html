@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+
+    <title>Saved posts - Pickup</title>
+
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+
+<body>
+
+    <!-- Top navbar -->
+    <nav class="feed-navbar">
+        <div class="nav-logo">
+            <a href="/feed">Pickup</a>
+        </div>
+    </nav>
+
+    <main class="saved-page">
+
+        <h1 class="settings-title">Saved posts</h1>
+
+        <div class="feed-posts" id="savedList">
+            <article class="post-item" th:each="p : ${savedPosts}">
+                <div class="post-item-head">
+                    <div class="user-avatar">
+                        <img th:if="${p.authorHasPhoto()}"
+                             th:src="@{/users/{id}/photo(id=${p.authorId()})}" alt="">
+                        <span th:unless="${p.authorHasPhoto()}" th:text="${p.initial()}">A</span>
+                    </div>
+                    <div class="post-item-who">
+                        <a class="post-author-link" th:href="@{/u/{name}(name=${p.username()})}"
+                           th:text="${p.username()}">username</a>
+                        <small th:text="${p.time()}">time</small>
+                    </div>
+                    <span class="post-topic" th:if="${!#strings.isEmpty(p.topic())}" th:text="${p.topic()}">Topic</span>
+                </div>
+
+                <h3 class="post-item-title" th:if="${!#strings.isEmpty(p.title())}" th:text="${p.title()}">Title</h3>
+                <p class="post-item-text" th:if="${!#strings.isEmpty(p.text())}" th:text="${p.text()}">Text</p>
+                <img class="post-item-image" th:if="${p.hasImage()}"
+                     th:src="@{/posts/{id}/image(id=${p.id()})}" alt="Post image">
+
+                <div class="post-actions">
+                    <button type="button" class="post-action post-save saved" th:attr="data-id=${p.id()}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                        Remove from saved
+                    </button>
+                </div>
+            </article>
+        </div>
+
+        <div class="feed-empty" id="savedEmpty" hidden>
+            <p class="empty-text">You haven't saved any posts yet. Click Save under a post to keep it here.</p>
+        </div>
+
+    </main>
+
+<script>
+(function () {
+    const empty = document.getElementById("savedEmpty");
+
+    const headers = {};
+    headers[document.querySelector('meta[name="_csrf_header"]').content] =
+            document.querySelector('meta[name="_csrf"]').content;
+
+    function updateEmpty() {
+        empty.hidden = document.querySelectorAll(".post-item").length > 0;
+    }
+
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest(".post-save");
+        if (!btn) return;
+
+        btn.disabled = true;
+
+        fetch("/posts/" + btn.dataset.id + "/save", { method: "POST", headers: headers })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                return response.text();
+            })
+            .then(function (result) {
+                if (result === "unsaved") {
+                    btn.closest(".post-item").remove();
+                    updateEmpty();
+                }
+            })
+            .catch(function () {
+                btn.disabled = false;
+                alert("Something went wrong. Please try again.");
+            });
+    });
+
+    updateEmpty();
+})();
+</script>
+
+</body>
+</html>

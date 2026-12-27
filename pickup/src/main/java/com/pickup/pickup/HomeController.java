@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.HashMap;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import java.util.Objects;
 
 
 
@@ -62,6 +63,7 @@ public class HomeController {
     private final PostLikeRepository postLikeRepository;
     private final PostCommentRepository postCommentRepository;
     private final CommentLikeRepository commentLikeRepository;
+    private final SavedPostRepository savedPostRepository;
 
     private static final Set<String> BLOCKED_TYPES =
             Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
@@ -72,7 +74,7 @@ public class HomeController {
     private static final DateTimeFormatter POST_TIME =
             DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
-                    public HomeController(UserRepository userRepository,
+    public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
                           FollowRequestRepository followRequestRepository,
                           ChatMessageRepository chatMessageRepository,
@@ -81,6 +83,7 @@ public class HomeController {
                           PostLikeRepository postLikeRepository,
                           PostCommentRepository postCommentRepository,
                           CommentLikeRepository commentLikeRepository,
+                          SavedPostRepository savedPostRepository,
                           SignalingHandler signalingHandler,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -92,10 +95,10 @@ public class HomeController {
         this.postLikeRepository = postLikeRepository;
         this.postCommentRepository = postCommentRepository;
         this.commentLikeRepository = commentLikeRepository;
+        this.savedPostRepository = savedPostRepository;
         this.signalingHandler = signalingHandler;
         this.passwordEncoder = passwordEncoder;
     }
-
      private static final Logger logger =
             LoggerFactory.getLogger(HomeController.class);
 
@@ -254,10 +257,15 @@ public String feed(HttpSession session, Model model) {
         }
     }
 
+    Set<Long> savedByMe = postIds.isEmpty() ? Set.of()
+            : savedPostRepository.findByUserIdAndPostIdIn(userId, postIds).stream()
+                    .map(SavedPost::getPostId)
+                    .collect(Collectors.toSet());
+
     List<FeedPost> feedPosts = posts.stream()
             .map(p -> toFeedPost(p, authors.get(p.getAuthorId()),
                     likeCounts.getOrDefault(p.getId(), 0L), likedByMe.contains(p.getId()),
-                    commentCounts.getOrDefault(p.getId(), 0L)))
+                    commentCounts.getOrDefault(p.getId(), 0L), savedByMe.contains(p.getId())))
             .toList();
     model.addAttribute("feedPosts", feedPosts);
     return "feed";
@@ -596,14 +604,15 @@ private PostView toView(Post p) {
             p.getImageId() != null, p.getCreatedAt().format(POST_TIME));
 }
 
-private FeedPost toFeedPost(Post p, User author, long likes, boolean liked, long comments) {
+private FeedPost toFeedPost(Post p, User author, long likes, boolean liked,
+                            long comments, boolean saved) {
     return new FeedPost(p.getId(), author.getId(), author.getUsername(),
             author.getFullName().substring(0, 1).toUpperCase(),
             author.getProfilePicture() != null,
             p.getTitle(), p.getText(), p.getTopic(),
             p.getImageId() != null,
             p.getCreatedAt().format(POST_TIME),
-            likes, liked, comments);
+            likes, liked, comments, saved);
 }
 
 @PostMapping("/posts")
@@ -890,7 +899,7 @@ public String postPage(@PathVariable Long id, HttpSession session, Model model) 
         description = description.substring(0, 150) + "...";
     }
 
-    model.addAttribute("p", toFeedPost(post, author, 0L, false, 0L));
+    model.addAttribute("p", toFeedPost(post, author, 0L, false, 0L, false));
     model.addAttribute("loggedIn", session.getAttribute("userId") != null);
     model.addAttribute("ogTitle", author.getUsername() + " on Pickup");
     model.addAttribute("ogDescription", description);
@@ -993,6 +1002,63 @@ public String changePassword(@RequestParam String currentPassword,
     user.setPassword(passwordEncoder.encode(newPassword));
     userRepository.save(user);
     return "redirect:/settings?saved=password";
+}
+
+@PostMapping("/posts/{id}/save")
+@ResponseBody
+public ResponseEntity<String> toggleSave(@PathVariable Long id, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    Post post = postRepository.findById(id).orElse(null);
+    if (userId == null || post == null || !canSee(post, userId)) {
+        return ResponseEntity.badRequest().body("error");
+    }
+
+    if (savedPostRepository.existsByUserIdAndPostId(userId, id)) {
+        savedPostRepository.deleteByUserIdAndPostId(userId, id);
+        return ResponseEntity.ok("unsaved");
+    }
+
+    savedPostRepository.save(new SavedPost(userId, id));
+    return ResponseEntity.ok("saved");
+}
+
+@GetMapping("/saved")
+public String savedPosts(HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return "redirect:/login";
+    }
+
+    List<Long> savedIds = savedPostRepository.findByUserIdOrderByIdDesc(userId).stream()
+            .map(SavedPost::getPostId)
+            .toList();
+
+    Map<Long, Post> postsById = postRepository.findAllById(savedIds).stream()
+            .collect(Collectors.toMap(Post::getId, p -> p));
+
+    Set<Long> followingIds = followRepository.findByFollowerId(userId).stream()
+            .map(Follow::getFollowingId)
+            .collect(Collectors.toSet());
+
+    // Only posts I am still allowed to see
+    List<Post> visible = savedIds.stream()
+            .map(postsById::get)
+            .filter(Objects::nonNull)
+            .filter(p -> p.getAuthorId().equals(userId) || followingIds.contains(p.getAuthorId()))
+            .toList();
+
+    Map<Long, User> authors = userRepository
+            .findAllById(visible.stream().map(Post::getAuthorId).distinct().toList())
+            .stream()
+            .collect(Collectors.toMap(User::getId, u -> u));
+
+    List<FeedPost> savedPosts = visible.stream()
+            .filter(p -> authors.containsKey(p.getAuthorId()))
+            .map(p -> toFeedPost(p, authors.get(p.getAuthorId()), 0L, false, 0L, true))
+            .toList();
+
+    model.addAttribute("savedPosts", savedPosts);
+    return "saved";
 }
 
 @GetMapping("/logout")

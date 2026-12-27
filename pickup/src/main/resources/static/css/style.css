@@ -2677,3 +2677,21 @@ body {
     display: block;
     margin-top: 8px;
 }
+
+/* Saved posts */
+.post-save.saved {
+    color: #6c3ce9;
+}
+
+.post-save.saved svg {
+    fill: currentColor;
+}
+
+.saved-page {
+    max-width: 720px;
+    margin: 24px auto;
+    padding: 0 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}

@@ -71,7 +71,7 @@
             Friends
         </a>
 
-        <a href="#">
+        <a href="/saved">
             <svg class="link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6 3h12v18l-6-4-6 4z"></path>
@@ -158,12 +158,14 @@
                         <span class="comment-count" th:text="${p.comments() > 0} ? ('(' + ${p.comments()} + ')') : ''"></span>
                     </button>
 
-                    <button type="button" class="post-action">
+                    <button type="button" class="post-action post-save"
+                            th:classappend="${p.saved()} ? 'saved'"
+                            th:attr="data-id=${p.id()}">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                              stroke-linecap="round" stroke-linejoin="round">
                             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
                         </svg>
-                        Save
+                        <span class="save-label" th:text="${p.saved()} ? 'Saved' : 'Save'">Save</span>
                     </button>
 
                     <button type="button" class="post-action post-share" th:attr="data-id=${p.id()}">
@@ -1107,6 +1109,38 @@
             navigator.share({ title: "Pickup", text: currentText, url: currentUrl }).catch(function () {});
         });
     }
+})();
+</script>
+
+<script>
+(function () {
+    const headers = {};
+    headers[document.querySelector('meta[name="_csrf_header"]').content] =
+            document.querySelector('meta[name="_csrf"]').content;
+
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest(".post-save");
+        if (!btn) return;
+
+        btn.disabled = true;
+
+        fetch("/posts/" + btn.dataset.id + "/save", { method: "POST", headers: headers })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                return response.text();
+            })
+            .then(function (result) {
+                const saved = result === "saved";
+                btn.classList.toggle("saved", saved);
+                btn.querySelector(".save-label").textContent = saved ? "Saved" : "Save";
+            })
+            .catch(function () {
+                alert("Something went wrong. Please try again.");
+            })
+            .finally(function () {
+                btn.disabled = false;
+            });
+    });
 })();
 </script>
 
