@@ -59,8 +59,6 @@
 
         <div class="tabs-card">
             <button type="button" class="tab active" data-tab="posts">Posts</button>
-            <button type="button" class="tab" data-tab="likes">Likes</button>
-            <button type="button" class="tab" data-tab="saved">Saved</button>
         </div>
 
         <!-- Posts -->
@@ -87,16 +85,6 @@
             <p class="empty-text" th:if="${#lists.isEmpty(posts)}">No posts yet.</p>
         </div>
 
-        <!-- Likes -->
-        <div class="profile-panel" id="panel-likes" hidden>
-            <p class="empty-text">Nothing here yet.</p>
-        </div>
-
-        <!-- Saved -->
-        <div class="profile-panel" id="panel-saved" hidden>
-            <p class="empty-text">Nothing here yet.</p>
-        </div>
-
     </div>
 </section>
 
@@ -104,7 +92,7 @@
 
     
 
-    <!-- Change picture popup -->
+<!-- Change picture popup -->
 <div class="pic-overlay" id="picModal" hidden>
     <div class="pic-box">
 
