@@ -25,6 +25,7 @@ public class ChatMessage {
 
     private Boolean edited = false;
     private Boolean deleted = false;
+    private Boolean seen = false;
     private Boolean hiddenBySender = false;
 
     private Long attachmentId;
@@ -61,12 +62,14 @@ public class ChatMessage {
     public boolean isDeleted() { return Boolean.TRUE.equals(deleted); }
     public void setDeleted(boolean deleted) { this.deleted = deleted; }
 
+    public void setSeen(boolean seen) { this.seen = seen; }
+
     public LocalDateTime getCreatedAt() { return createdAt; }
 
     public boolean isHiddenBySender() { return Boolean.TRUE.equals(hiddenBySender); }
     public void setHiddenBySender(boolean hiddenBySender) { this.hiddenBySender = hiddenBySender; }
 
-        public Long getAttachmentId() { return attachmentId; }
+    public Long getAttachmentId() { return attachmentId; }
     public String getAttachmentName() { return attachmentName; }
     public String getAttachmentType() { return attachmentType; }
     public Long getAttachmentSize() { return attachmentSize; }

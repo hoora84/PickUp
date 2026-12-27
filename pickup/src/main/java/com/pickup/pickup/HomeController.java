@@ -1061,6 +1061,65 @@ public String savedPosts(HttpSession session, Model model) {
     return "saved";
 }
 
+@GetMapping("/notifications")
+@ResponseBody
+public List<NotificationItem> notifications(HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return List.of();
+    }
+
+    List<Long> requestSenders = followRequestRepository.findByTargetIdOrderByIdDesc(userId).stream()
+            .map(FollowRequest::getSenderId)
+            .toList();
+
+    Map<Long, Long> unread = chatMessageRepository.findByRecipientIdAndSeenFalse(userId).stream()
+            .filter(m -> !m.isDeleted())
+            .collect(Collectors.groupingBy(ChatMessage::getSenderId, Collectors.counting()));
+
+    List<Long> allIds = new ArrayList<>(requestSenders);
+    allIds.addAll(unread.keySet());
+
+    Map<Long, User> users = userRepository.findAllById(allIds.stream().distinct().toList()).stream()
+            .collect(Collectors.toMap(User::getId, u -> u));
+
+    List<NotificationItem> items = new ArrayList<>();
+
+    for (Long id : requestSenders) {
+        User u = users.get(id);
+        if (u != null) {
+            items.add(new NotificationItem("follow", u.getId(), u.getUsername(),
+                    u.getFullName().substring(0, 1).toUpperCase(),
+                    u.getProfilePicture() != null, 1));
+        }
+    }
+
+    for (Map.Entry<Long, Long> entry : unread.entrySet()) {
+        User u = users.get(entry.getKey());
+        if (u != null) {
+            items.add(new NotificationItem("message", u.getId(), u.getUsername(),
+                    u.getFullName().substring(0, 1).toUpperCase(),
+                    u.getProfilePicture() != null, entry.getValue()));
+        }
+    }
+
+    return items;
+}
+
+@PostMapping("/messages/{otherId}/seen")
+@ResponseBody
+public ResponseEntity<String> markSeen(@PathVariable Long otherId, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return ResponseEntity.badRequest().body("error");
+    }
+
+    List<ChatMessage> list = chatMessageRepository.findBySenderIdAndRecipientIdAndSeenFalse(otherId, userId);
+    list.forEach(m -> m.setSeen(true));
+    chatMessageRepository.saveAll(list);
+    return ResponseEntity.ok("ok");
+}
+
 @GetMapping("/logout")
 public String logout(HttpSession session) {
     session.invalidate();

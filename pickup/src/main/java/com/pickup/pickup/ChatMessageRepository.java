@@ -21,4 +21,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     Optional<ChatMessage> findFirstByClientIdAndSenderId(String clientId, Long senderId);
 
     Optional<ChatMessage> findFirstByAttachmentId(Long attachmentId);
+
+    List<ChatMessage> findByRecipientIdAndSeenFalse(Long recipientId);
+
+    List<ChatMessage> findBySenderIdAndRecipientIdAndSeenFalse(Long senderId, Long recipientId);
 }

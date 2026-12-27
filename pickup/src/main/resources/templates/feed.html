@@ -35,7 +35,7 @@
         <!-- Right side: home, reels and notifications -->
         <div class="feed-nav-right">
 
-            <a href="/feed" class="nav-icon" title="Home" aria-label="Home">
+            <a href="/" class="nav-icon" title="Home" aria-label="Home">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
@@ -54,13 +54,22 @@
                 </svg>
             </button>
 
-            <button type="button" class="nav-icon" title="Notifications" aria-label="Notifications">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                     stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                </svg>
-            </button>
+            <div class="notif-wrap">
+                <button type="button" class="nav-icon" id="notifBtn" title="Notifications" aria-label="Notifications">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span class="notif-badge" id="notifBadge" hidden>0</span>
+                </button>
+
+                <div class="notif-panel" id="notifPanel" hidden>
+                    <h3 class="notif-title">Notifications</h3>
+                    <div id="notifList"></div>
+                    <p class="notif-empty" id="notifEmpty">You're all caught up.</p>
+                </div>
+            </div>
 
         </div>
 
@@ -543,6 +552,7 @@
                 row.remove();
                 lastKey = "";
                 updateCount();
+                document.dispatchEvent(new CustomEvent("notifrefresh"));
             })
             .catch(function () {
                 row.classList.remove("busy");
@@ -1170,6 +1180,93 @@
                 btn.disabled = false;
             });
     });
+})();
+</script>
+
+<script>
+(function () {
+    const btn = document.getElementById("notifBtn");
+    const badge = document.getElementById("notifBadge");
+    const panel = document.getElementById("notifPanel");
+    const list = document.getElementById("notifList");
+    const empty = document.getElementById("notifEmpty");
+
+    function makeAvatar(n) {
+        const div = document.createElement("div");
+        div.className = "user-avatar";
+        if (n.hasPhoto) {
+            const img = document.createElement("img");
+            img.src = "/users/" + n.userId + "/photo";
+            img.alt = "";
+            div.appendChild(img);
+        } else {
+            div.textContent = n.initial;
+        }
+        return div;
+    }
+
+    function render(items) {
+        list.innerHTML = "";
+        let total = 0;
+
+        items.forEach(function (n) {
+            total += n.count;
+
+            const item = document.createElement("a");
+            item.className = "notif-item";
+            item.href = n.type === "follow" ? "#" : "/friends";
+
+            const text = document.createElement("span");
+            const name = document.createElement("strong");
+            name.textContent = n.username;
+            text.appendChild(name);
+
+            if (n.type === "follow") {
+                text.appendChild(document.createTextNode(" wants to follow you"));
+                // The request itself is in the card on the right
+                item.addEventListener("click", function (e) {
+                    e.preventDefault();
+                    panel.hidden = true;
+                    document.querySelector(".follow-card").scrollIntoView({ behavior: "smooth", block: "start" });
+                });
+            } else {
+                text.appendChild(document.createTextNode(
+                        " sent you " + n.count + (n.count === 1 ? " new message" : " new messages")));
+            }
+
+            item.appendChild(makeAvatar(n));
+            item.appendChild(text);
+            list.appendChild(item);
+        });
+
+        empty.hidden = items.length > 0;
+        badge.hidden = total === 0;
+        badge.textContent = total > 9 ? "9+" : total;
+    }
+
+    function load() {
+        fetch("/notifications")
+            .then(function (response) { return response.json(); })
+            .then(render);
+    }
+
+    btn.addEventListener("click", function () {
+        panel.hidden = !panel.hidden;
+    });
+
+    document.addEventListener("click", function (e) {
+        if (!e.target.closest(".notif-wrap")) panel.hidden = true;
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") panel.hidden = true;
+    });
+
+    // Update straight away after I confirm or delete a follow request
+    document.addEventListener("notifrefresh", load);
+
+    load();
+    setInterval(load, 10000);
 })();
 </script>
 

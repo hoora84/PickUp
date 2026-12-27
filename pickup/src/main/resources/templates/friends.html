@@ -883,13 +883,14 @@
 
         if (id === activeId) {
             drawBubble(m);
+            if (from === "them") setTimeout(function () { markSeen(id); }, 1500);
         } else if (from === "them") {
             bumpUnread(id);
         }
         return m;
     }
 
-           function loadHistory(id) {
+        function loadHistory(id) {
         fetch("/messages/" + id)
             .then(function (response) { return response.json(); })
             .then(function (list) {
@@ -899,6 +900,7 @@
                 if (id === activeId) {
                     chatMessages.innerHTML = "";
                     chatLog[id].forEach(drawBubble);
+                    markSeen(id);
                 }
             })
             .catch(function () {
@@ -1031,7 +1033,14 @@
         }
     }
 
-        function selectContact(el) {
+    // Tell the server that I read the messages of this person
+    function markSeen(id) {
+        const h = {};
+        h[csrfHeader] = csrfToken;
+        fetch("/messages/" + id + "/seen", { method: "POST", headers: h });
+    }
+
+    function selectContact(el) {
         const id = Number(el.dataset.id);
         activeId = id;
 
@@ -1041,6 +1050,7 @@
 
         unread[id] = 0;
         el.querySelector(".unread-badge").hidden = true;
+        markSeen(id);
 
         chatName.textContent = el.dataset.name;
         chatPlaceholder.hidden = true;
