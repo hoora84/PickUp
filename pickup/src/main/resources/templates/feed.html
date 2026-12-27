@@ -1331,24 +1331,40 @@
 
     const MAX_SHOWN = 30;
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
-    const VIDEO_EXT = /\.(mp4|webm|mov|m4v)$/i;
+    const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
+
+    // Browsers other than Chrome and Edge cannot open a folder
+    const foldersSupported = !!window.showDirectoryPicker;
 
     let mode = "post";
     let selected = null;
+    let loadedFiles = [];
     let urls = [];
 
     function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
     function isVideo(f) { return f.type.indexOf("video/") === 0 || VIDEO_EXT.test(f.name); }
 
-    // Browsers other than Chrome and Edge cannot open a folder
-    if (!window.showDirectoryPicker) {
-        pickFolder.hidden = true;
-        empty.textContent = "Select files to see your photos and videos here.";
+    function startText() {
+        if (mode === "reel") return "Select videos from your computer to see them here.";
+        return foldersSupported
+                ? "Choose a folder or select files to see your newest photos and videos here."
+                : "Select files to see your photos and videos here.";
+    }
+
+    // The buttons and the file chooser depend on the tab
+    function updateToolbar() {
+        pickFolder.hidden = (mode === "reel") || !foldersSupported;
+        fileInput.accept = (mode === "reel") ? "video/*" : "image/*,video/*";
     }
 
     function updateNext() {
-        if (mode !== "post") {
-            note.textContent = (mode === "story" ? "Stories" : "Reels") + " are coming soon.";
+        if (mode === "story") {
+            note.textContent = "Stories are coming soon.";
+            next.disabled = true;
+        } else if (mode === "reel") {
+            note.textContent = selected
+                    ? "Video selected. Reels are coming soon."
+                    : "Choose a video for your reel.";
             next.disabled = true;
         } else if (selected && isVideo(selected)) {
             note.textContent = "Posts support photos only for now. Please choose a photo.";
@@ -1359,20 +1375,32 @@
         }
     }
 
-    // Show the newest photos and videos as small pictures
-    function showFiles(files) {
+    // Show the newest files that fit the tab as small pictures
+    function render() {
         urls.forEach(function (u) { URL.revokeObjectURL(u); });
         urls = [];
         selected = null;
         gallery.querySelectorAll(".create-thumb").forEach(function (t) { t.remove(); });
 
-        const media = files
-                .filter(function (f) { return isImage(f) || isVideo(f); })
+        const media = loadedFiles
+                .filter(function (f) {
+                    return mode === "reel" ? isVideo(f) : (isImage(f) || isVideo(f));
+                })
                 .sort(function (a, b) { return b.lastModified - a.lastModified; })
                 .slice(0, MAX_SHOWN);
 
-        empty.hidden = media.length > 0;
-        if (media.length === 0) empty.textContent = "No photos or videos found there.";
+        if (media.length > 0) {
+            empty.hidden = true;
+        } else {
+            empty.hidden = false;
+            if (loadedFiles.length === 0) {
+                empty.textContent = startText();
+            } else {
+                empty.textContent = mode === "reel"
+                        ? "No videos found there. Choose files that contain videos."
+                        : "No photos or videos found there.";
+            }
+        }
 
         media.forEach(function (file) {
             const url = URL.createObjectURL(file);
@@ -1415,7 +1443,7 @@
         updateNext();
     }
 
-    // Choose a folder (Chrome and Edge)
+    // Choose a folder (Chrome and Edge, not on the Reel tab)
     pickFolder.addEventListener("click", async function () {
         try {
             const dir = await window.showDirectoryPicker();
@@ -1426,7 +1454,8 @@
                     if (isImage(file) || isVideo(file)) files.push(file);
                 }
             }
-            showFiles(files);
+            loadedFiles = files;
+            render();
         } catch (err) {
             if (err && err.name !== "AbortError") {
                 empty.hidden = false;
@@ -1441,8 +1470,9 @@
     });
 
     fileInput.addEventListener("change", function () {
-        showFiles(Array.from(fileInput.files));
+        loadedFiles = Array.from(fileInput.files);
         fileInput.value = "";
+        render();
     });
 
     // Post, Story and Reel tabs
@@ -1451,7 +1481,8 @@
             tabs.forEach(function (t) { t.classList.remove("active"); });
             tab.classList.add("active");
             mode = tab.dataset.mode;
-            updateNext();
+            updateToolbar();
+            render();
         });
     });
 
@@ -1469,6 +1500,7 @@
 
     document.getElementById("createBtn").addEventListener("click", function () {
         modal.hidden = false;
+        updateToolbar();
         updateNext();
     });
 
@@ -1481,6 +1513,11 @@
     document.addEventListener("keydown", function (e) {
         if (e.key === "Escape") closeCreate();
     });
+
+    // Start
+    empty.textContent = startText();
+    updateToolbar();
+    updateNext();
 })();
 </script>
 
