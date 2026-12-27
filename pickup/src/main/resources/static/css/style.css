@@ -2695,3 +2695,53 @@ body {
     flex-direction: column;
     gap: 16px;
 }
+
+/* Home, reels and notification icons in the top bar */
+.feed-nav-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 18px;
+}
+
+.nav-icon {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
+    border-radius: 12px;
+    color: #8a8a8a;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.nav-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.nav-icon:hover {
+    background-color: #f4f0ff;
+    color: #6c3ce9;
+}
+
+.nav-icon.active {
+    color: #6c3ce9;
+}
+
+.nav-icon.active::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -10px;
+    height: 3px;
+    border-radius: 3px;
+    background-color: #6c3ce9;
+}
