@@ -54,6 +54,15 @@
                 </svg>
             </button>
 
+            <button type="button" class="nav-icon" id="createBtn" title="Create" aria-label="Create">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="5"></rect>
+                    <line x1="12" y1="8" x2="12" y2="16"></line>
+                    <line x1="8" y1="12" x2="16" y2="12"></line>
+                </svg>
+            </button>
+
             <div class="notif-wrap">
                 <button type="button" class="nav-icon" id="notifBtn" title="Notifications" aria-label="Notifications">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -356,13 +365,10 @@
     }
 
     document.getElementById("postPhotoBtn").addEventListener("click", function () {
-        photoInput.click();
+    photoInput.click();
     });
 
-    photoInput.addEventListener("change", function () {
-        const file = photoInput.files[0];
-        if (!file) return;
-
+        function usePhoto(file) {
         if (PHOTO_TYPES.indexOf(file.type) === -1) {
             showPhotoError("Please choose a PNG, JPG, GIF or WEBP image.");
             return;
@@ -377,7 +383,18 @@
         photoImg.src = URL.createObjectURL(file);
         photoPreview.hidden = false;
         updatePostButton();
+    }
+
+    photoInput.addEventListener("change", function () {
+        const file = photoInput.files[0];
+        if (file) usePhoto(file);
     });
+
+    // Used by the "Create new" window
+    window.openPostWithPhoto = function (file) {
+        openPost();
+        usePhoto(file);
+    };
 
     document.getElementById("postPhotoRemove").addEventListener("click", clearPhoto);
 
@@ -1267,6 +1284,203 @@
 
     load();
     setInterval(load, 10000);
+})();
+</script>
+
+<!-- Create new window -->
+<div class="pic-overlay" id="createModal" hidden>
+    <div class="pic-box create-box">
+
+        <button type="button" class="pic-close" id="createClose" aria-label="Close">&times;</button>
+        <h2 class="pic-title">Create new</h2>
+
+        <div class="create-toolbar">
+            <button type="button" class="pic-secondary create-pick" id="pickFolder">Choose folder</button>
+            <button type="button" class="pic-secondary create-pick" id="pickFiles">Select files</button>
+            <input type="file" id="createFiles" accept="image/*,video/*" multiple hidden>
+            <span class="create-note" id="createNote">Choose a photo for your post.</span>
+        </div>
+
+        <div class="create-gallery" id="createGallery">
+            <p class="create-empty" id="createEmpty">Choose a folder or select files to see your newest photos and videos here.</p>
+        </div>
+
+        <div class="create-footer">
+            <button type="button" class="pic-primary" id="createNext" disabled>Next</button>
+        </div>
+
+        <div class="create-tabs">
+            <button type="button" class="create-tab active" data-mode="post">Post</button>
+            <button type="button" class="create-tab" data-mode="story">Story</button>
+            <button type="button" class="create-tab" data-mode="reel">Reel</button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+(function () {
+    const modal = document.getElementById("createModal");
+    const gallery = document.getElementById("createGallery");
+    const empty = document.getElementById("createEmpty");
+    const note = document.getElementById("createNote");
+    const next = document.getElementById("createNext");
+    const pickFolder = document.getElementById("pickFolder");
+    const fileInput = document.getElementById("createFiles");
+    const tabs = document.querySelectorAll(".create-tab");
+
+    const MAX_SHOWN = 30;
+    const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+    const VIDEO_EXT = /\.(mp4|webm|mov|m4v)$/i;
+
+    let mode = "post";
+    let selected = null;
+    let urls = [];
+
+    function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
+    function isVideo(f) { return f.type.indexOf("video/") === 0 || VIDEO_EXT.test(f.name); }
+
+    // Browsers other than Chrome and Edge cannot open a folder
+    if (!window.showDirectoryPicker) {
+        pickFolder.hidden = true;
+        empty.textContent = "Select files to see your photos and videos here.";
+    }
+
+    function updateNext() {
+        if (mode !== "post") {
+            note.textContent = (mode === "story" ? "Stories" : "Reels") + " are coming soon.";
+            next.disabled = true;
+        } else if (selected && isVideo(selected)) {
+            note.textContent = "Posts support photos only for now. Please choose a photo.";
+            next.disabled = true;
+        } else {
+            note.textContent = "Choose a photo for your post.";
+            next.disabled = !selected;
+        }
+    }
+
+    // Show the newest photos and videos as small pictures
+    function showFiles(files) {
+        urls.forEach(function (u) { URL.revokeObjectURL(u); });
+        urls = [];
+        selected = null;
+        gallery.querySelectorAll(".create-thumb").forEach(function (t) { t.remove(); });
+
+        const media = files
+                .filter(function (f) { return isImage(f) || isVideo(f); })
+                .sort(function (a, b) { return b.lastModified - a.lastModified; })
+                .slice(0, MAX_SHOWN);
+
+        empty.hidden = media.length > 0;
+        if (media.length === 0) empty.textContent = "No photos or videos found there.";
+
+        media.forEach(function (file) {
+            const url = URL.createObjectURL(file);
+            urls.push(url);
+
+            const thumb = document.createElement("button");
+            thumb.type = "button";
+            thumb.className = "create-thumb";
+
+            if (isVideo(file)) {
+                const video = document.createElement("video");
+                video.src = url + "#t=0.1";
+                video.preload = "metadata";
+                video.muted = true;
+                thumb.appendChild(video);
+
+                const badge = document.createElement("span");
+                badge.className = "create-video-badge";
+                badge.textContent = "\u25B6";
+                thumb.appendChild(badge);
+            } else {
+                const img = document.createElement("img");
+                img.src = url;
+                img.alt = "";
+                thumb.appendChild(img);
+            }
+
+            thumb.addEventListener("click", function () {
+                gallery.querySelectorAll(".create-thumb").forEach(function (t) {
+                    t.classList.remove("selected");
+                });
+                thumb.classList.add("selected");
+                selected = file;
+                updateNext();
+            });
+
+            gallery.appendChild(thumb);
+        });
+
+        updateNext();
+    }
+
+    // Choose a folder (Chrome and Edge)
+    pickFolder.addEventListener("click", async function () {
+        try {
+            const dir = await window.showDirectoryPicker();
+            const files = [];
+            for await (const entry of dir.values()) {
+                if (entry.kind === "file") {
+                    const file = await entry.getFile();
+                    if (isImage(file) || isVideo(file)) files.push(file);
+                }
+            }
+            showFiles(files);
+        } catch (err) {
+            if (err && err.name !== "AbortError") {
+                empty.hidden = false;
+                empty.textContent = "The browser did not allow this folder. Try a subfolder such as Pictures, or use Select files.";
+            }
+        }
+    });
+
+    // Select files (works in every browser)
+    document.getElementById("pickFiles").addEventListener("click", function () {
+        fileInput.click();
+    });
+
+    fileInput.addEventListener("change", function () {
+        showFiles(Array.from(fileInput.files));
+        fileInput.value = "";
+    });
+
+    // Post, Story and Reel tabs
+    tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            tabs.forEach(function (t) { t.classList.remove("active"); });
+            tab.classList.add("active");
+            mode = tab.dataset.mode;
+            updateNext();
+        });
+    });
+
+    // Next: continue in the Create post window with the chosen photo
+    next.addEventListener("click", function () {
+        if (mode === "post" && selected && isImage(selected)) {
+            closeCreate();
+            window.openPostWithPhoto(selected);
+        }
+    });
+
+    function closeCreate() {
+        modal.hidden = true;
+    }
+
+    document.getElementById("createBtn").addEventListener("click", function () {
+        modal.hidden = false;
+        updateNext();
+    });
+
+    document.getElementById("createClose").addEventListener("click", closeCreate);
+
+    modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeCreate();
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeCreate();
+    });
 })();
 </script>
 
