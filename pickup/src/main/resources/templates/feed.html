@@ -1177,7 +1177,7 @@
     }
 
     // Show the newest files that fit the tab: videos on Reel, photos on the others
-    function render() {
+    function render(autoOpen) {
         closePreview();
         urls.forEach(function (u) { URL.revokeObjectURL(u); });
         urls = [];
@@ -1246,6 +1246,13 @@
         });
 
         updateNext();
+
+        // Only one video chosen on the Reel tab: show it big straight away
+        if (mode === "reel" && media.length === 1 && autoOpen !== false) {
+            selected = media[0];
+            updateNext();
+            openPreview(media[0]);
+        }
     }
 
     // Choose a folder (Chrome and Edge, not on the Reel tab)
@@ -1281,7 +1288,9 @@
     });
 
     // Back from the big video to the list of videos
-    document.getElementById("createBack").addEventListener("click", render);
+    document.getElementById("createBack").addEventListener("click", function () {
+        render(false);
+    });
 
     // Post, Story and Reel tabs
     tabs.forEach(function (tab) {
@@ -1304,7 +1313,7 @@
 
     function closeCreate() {
         modal.hidden = true;
-        if (!preview.hidden) render();      // stops the video
+        if (!preview.hidden) render(false);      // stops the video      // stops the video
     }
 
     document.getElementById("createBtn").addEventListener("click", function () {

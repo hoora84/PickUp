@@ -2993,3 +2993,12 @@ body {
 .create-back:hover {
     background-color: rgba(0, 0, 0, 0.8);
 }
+
+/* The chosen video fills the whole panel area */
+.create-preview {
+    height: min(62vh, 480px);
+}
+
+.create-preview video {
+    object-fit: cover;
+}
