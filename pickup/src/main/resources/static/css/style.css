@@ -2959,3 +2959,37 @@ body {
     color: #000000;
     border-top-color: #6c3ce9;
 }
+
+/* Big video preview on the Reel tab */
+.create-preview {
+    position: relative;
+    height: min(60vh, 460px);
+    overflow: hidden;
+    background-color: #000000;
+    border-radius: 12px;
+}
+
+.create-preview video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.create-back {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 7px 14px;
+    background-color: rgba(0, 0, 0, 0.6);
+    border: none;
+    border-radius: 18px;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.create-back:hover {
+    background-color: rgba(0, 0, 0, 0.8);
+}

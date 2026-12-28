@@ -1104,67 +1104,229 @@
 
 <script>
 (function () {
-    const modal = document.getElementById("shareModal");
-    const linkInput = document.getElementById("shareLink");
-    const copyBtn = document.getElementById("copyBtn");
-    const moreBtn = document.getElementById("moreBtn");
-    const q = encodeURIComponent;
+    const modal = document.getElementById("createModal");
+    const gallery = document.getElementById("createGallery");
+    const empty = document.getElementById("createEmpty");
+    const note = document.getElementById("createNote");
+    const next = document.getElementById("createNext");
+    const pickFolder = document.getElementById("pickFolder");
+    const fileInput = document.getElementById("createFiles");
+    const preview = document.getElementById("createPreview");
+    const previewVideo = document.getElementById("createVideo");
+    const tabs = document.querySelectorAll(".create-tab");
 
-    let currentUrl = "";
-    let currentText = "";
+    const MAX_SHOWN = 30;
+    const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+    const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
 
-    function openShare(postId, text) {
-        currentUrl = window.location.origin + "/p/" + postId;
-        currentText = text;
+    // Browsers other than Chrome and Edge cannot open a folder
+    const foldersSupported = !!window.showDirectoryPicker;
 
-        linkInput.value = currentUrl;
-        document.getElementById("shareWhatsapp").href = "https://wa.me/?text=" + q(currentText + " " + currentUrl);
-        document.getElementById("shareFacebook").href = "https://www.facebook.com/sharer/sharer.php?u=" + q(currentUrl);
-        document.getElementById("shareX").href = "https://twitter.com/intent/tweet?text=" + q(currentText) + "&url=" + q(currentUrl);
-        document.getElementById("shareTelegram").href = "https://t.me/share/url?url=" + q(currentUrl) + "&text=" + q(currentText);
-        document.getElementById("shareEmail").href = "mailto:?subject=" + q("A post on Pickup") + "&body=" + q(currentText + " " + currentUrl);
+    let mode = "post";
+    let selected = null;
+    let loadedFiles = [];
+    let urls = [];
 
-        copyBtn.textContent = "Copy link";
-        modal.hidden = false;
+    function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
+    function isVideo(f) { return f.type.indexOf("video/") === 0 || VIDEO_EXT.test(f.name); }
+
+    function startText() {
+        if (mode === "reel") return "Select videos from your computer to see them here.";
+        return foldersSupported
+                ? "Choose a folder or select files to see your newest photos here."
+                : "Select files to see your photos here.";
     }
 
-    function closeShare() {
-        modal.hidden = true;
+    // The buttons and the file chooser depend on the tab
+    function updateToolbar() {
+        pickFolder.hidden = (mode === "reel") || !foldersSupported;
+        fileInput.accept = (mode === "reel") ? "video/*" : "image/*,video/*";
     }
 
-    // Any Share button under a post
-    document.addEventListener("click", function (e) {
-        const btn = e.target.closest(".post-share");
-        if (!btn) return;
+    function updateNext() {
+        if (mode === "story") {
+            note.textContent = "Stories are coming soon.";
+            next.disabled = true;
+        } else if (mode === "reel") {
+            note.textContent = selected
+                    ? "Video selected. Reels are coming soon."
+                    : "Choose a video for your reel.";
+            next.disabled = true;
+        } else {
+            note.textContent = "Choose a photo for your post.";
+            next.disabled = !selected;
+        }
+    }
 
-        const who = btn.closest(".post-item").querySelector(".post-author-link").textContent;
-        openShare(btn.dataset.id, "Check out " + who + "'s post on Pickup!");
+    // The big video that fills the panel (Reel tab)
+    function openPreview(file) {
+        const url = URL.createObjectURL(file);
+        urls.push(url);
+        previewVideo.src = url;
+        previewVideo.play().catch(function () {});
+        gallery.hidden = true;
+        preview.hidden = false;
+    }
+
+    function closePreview() {
+        previewVideo.pause();
+        previewVideo.removeAttribute("src");
+        previewVideo.load();
+        preview.hidden = true;
+        gallery.hidden = false;
+    }
+
+    // Show the newest files that fit the tab: videos on Reel, photos on the others
+    function render() {
+        closePreview();
+        urls.forEach(function (u) { URL.revokeObjectURL(u); });
+        urls = [];
+        selected = null;
+        gallery.querySelectorAll(".create-thumb").forEach(function (t) { t.remove(); });
+
+        const media = loadedFiles
+                .filter(function (f) { return mode === "reel" ? isVideo(f) : isImage(f); })
+                .sort(function (a, b) { return b.lastModified - a.lastModified; })
+                .slice(0, MAX_SHOWN);
+
+        if (media.length > 0) {
+            empty.hidden = true;
+        } else {
+            empty.hidden = false;
+            if (loadedFiles.length === 0) {
+                empty.textContent = startText();
+            } else {
+                empty.textContent = mode === "reel"
+                        ? "No videos found there. Choose files that contain videos."
+                        : "No photos found there.";
+            }
+        }
+
+        media.forEach(function (file) {
+            const url = URL.createObjectURL(file);
+            urls.push(url);
+
+            const thumb = document.createElement("button");
+            thumb.type = "button";
+            thumb.className = "create-thumb";
+
+            if (isVideo(file)) {
+                const video = document.createElement("video");
+                video.src = url + "#t=0.1";
+                video.preload = "metadata";
+                video.muted = true;
+                thumb.appendChild(video);
+
+                const badge = document.createElement("span");
+                badge.className = "create-video-badge";
+                badge.textContent = "\u25B6";
+                thumb.appendChild(badge);
+            } else {
+                const img = document.createElement("img");
+                img.src = url;
+                img.alt = "";
+                thumb.appendChild(img);
+            }
+
+            thumb.addEventListener("click", function () {
+                selected = file;
+                if (mode === "reel") {
+                    updateNext();
+                    openPreview(file);
+                } else {
+                    gallery.querySelectorAll(".create-thumb").forEach(function (t) {
+                        t.classList.remove("selected");
+                    });
+                    thumb.classList.add("selected");
+                    updateNext();
+                }
+            });
+
+            gallery.appendChild(thumb);
+        });
+
+        updateNext();
+    }
+
+    // Choose a folder (Chrome and Edge, not on the Reel tab)
+    pickFolder.addEventListener("click", async function () {
+        try {
+            const dir = await window.showDirectoryPicker();
+            const files = [];
+            for await (const entry of dir.values()) {
+                if (entry.kind === "file") {
+                    const file = await entry.getFile();
+                    if (isImage(file) || isVideo(file)) files.push(file);
+                }
+            }
+            loadedFiles = files;
+            render();
+        } catch (err) {
+            if (err && err.name !== "AbortError") {
+                empty.hidden = false;
+                empty.textContent = "The browser did not allow this folder. Try a subfolder such as Pictures, or use Select files.";
+            }
+        }
     });
 
-    document.getElementById("shareClose").addEventListener("click", closeShare);
+    // Select files (works in every browser)
+    document.getElementById("pickFiles").addEventListener("click", function () {
+        fileInput.click();
+    });
+
+    fileInput.addEventListener("change", function () {
+        loadedFiles = Array.from(fileInput.files);
+        fileInput.value = "";
+        render();
+    });
+
+    // Back from the big video to the list of videos
+    document.getElementById("createBack").addEventListener("click", render);
+
+    // Post, Story and Reel tabs
+    tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            tabs.forEach(function (t) { t.classList.remove("active"); });
+            tab.classList.add("active");
+            mode = tab.dataset.mode;
+            updateToolbar();
+            render();
+        });
+    });
+
+    // Next: continue in the Create post window with the chosen photo
+    next.addEventListener("click", function () {
+        if (mode === "post" && selected && isImage(selected)) {
+            closeCreate();
+            window.openPostWithPhoto(selected);
+        }
+    });
+
+    function closeCreate() {
+        modal.hidden = true;
+        if (!preview.hidden) render();      // stops the video
+    }
+
+    document.getElementById("createBtn").addEventListener("click", function () {
+        modal.hidden = false;
+        updateToolbar();
+        updateNext();
+    });
+
+    document.getElementById("createClose").addEventListener("click", closeCreate);
 
     modal.addEventListener("click", function (e) {
-        if (e.target === modal) closeShare();
+        if (e.target === modal) closeCreate();
     });
 
     document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeShare();
+        if (e.key === "Escape") closeCreate();
     });
 
-    copyBtn.addEventListener("click", function () {
-        navigator.clipboard.writeText(currentUrl).then(function () {
-            copyBtn.textContent = "Copied!";
-            setTimeout(function () { copyBtn.textContent = "Copy link"; }, 2000);
-        });
-    });
-
-    // The phone or computer's own share menu, when the browser supports it
-    if (navigator.share) {
-        moreBtn.hidden = false;
-        moreBtn.addEventListener("click", function () {
-            navigator.share({ title: "Pickup", text: currentText, url: currentUrl }).catch(function () {});
-        });
-    }
+    // Start
+    empty.textContent = startText();
+    updateToolbar();
+    updateNext();
 })();
 </script>
 
@@ -1303,6 +1465,11 @@
 
         <div class="create-gallery" id="createGallery">
             <p class="create-empty" id="createEmpty">Choose a folder or select files to see your newest photos and videos here.</p>
+        </div>
+
+        <div class="create-preview" id="createPreview" hidden>
+            <video id="createVideo" controls autoplay muted loop playsinline></video>
+            <button type="button" class="create-back" id="createBack">&larr; Choose another video</button>
         </div>
 
         <div class="create-footer">
