@@ -1476,10 +1476,7 @@
             <p class="create-empty" id="createEmpty">Choose a folder or select files to see your newest photos and videos here.</p>
         </div>
 
-        <div class="create-preview" id="createPreview" hidden>
-            <video id="createVideo" controls autoplay muted loop playsinline></video>
-            <button type="button" class="create-back" id="createBack">&larr; Choose another video</button>
-        </div>
+        <div class="reel-feed" id="reelFeed" hidden></div>
 
         <div class="create-footer">
             <button type="button" class="pic-primary" id="createNext" disabled>Next</button>
@@ -1497,17 +1494,21 @@
 <script>
 (function () {
     const modal = document.getElementById("createModal");
+    const box = modal.querySelector(".create-box");
     const gallery = document.getElementById("createGallery");
     const empty = document.getElementById("createEmpty");
     const note = document.getElementById("createNote");
     const next = document.getElementById("createNext");
     const pickFolder = document.getElementById("pickFolder");
     const fileInput = document.getElementById("createFiles");
+    const reelFeed = document.getElementById("reelFeed");
     const tabs = document.querySelectorAll(".create-tab");
 
     const MAX_SHOWN = 30;
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
     const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
+
+    const PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
 
     // Browsers other than Chrome and Edge cannot open a folder
     const foldersSupported = !!window.showDirectoryPicker;
@@ -1515,7 +1516,9 @@
     let mode = "post";
     let selected = null;
     let loadedFiles = [];
-    let urls = [];
+    let urls = [];            // small pictures in the grid
+    let reelVideos = [];      // the videos stacked on the Reel tab
+    let reelUrls = [];
 
     function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
     function isVideo(f) { return f.type.indexOf("video/") === 0 || VIDEO_EXT.test(f.name); }
@@ -1523,8 +1526,8 @@
     function startText() {
         if (mode === "reel") return "Select videos from your computer to see them here.";
         return foldersSupported
-                ? "Choose a folder or select files to see your newest photos and videos here."
-                : "Select files to see your photos and videos here.";
+                ? "Choose a folder or select files to see your newest photos here."
+                : "Select files to see your photos here.";
     }
 
     // The buttons and the file chooser depend on the tab
@@ -1538,12 +1541,9 @@
             note.textContent = "Stories are coming soon.";
             next.disabled = true;
         } else if (mode === "reel") {
-            note.textContent = selected
-                    ? "Video selected. Reels are coming soon."
+            note.textContent = reelVideos.length > 0
+                    ? reelVideos.length + (reelVideos.length === 1 ? " video" : " videos") + " ready. Reels are coming soon."
                     : "Choose a video for your reel.";
-            next.disabled = true;
-        } else if (selected && isVideo(selected)) {
-            note.textContent = "Posts support photos only for now. Please choose a photo.";
             next.disabled = true;
         } else {
             note.textContent = "Choose a photo for your post.";
@@ -1551,7 +1551,137 @@
         }
     }
 
-    // Show the newest files that fit the tab as small pictures
+    // ----- The Reel feed: one full-panel video after another -----
+
+    function pauseAll() {
+        reelFeed.querySelectorAll("video").forEach(function (v) { v.pause(); });
+    }
+
+    // Only the video you are looking at plays
+    const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+                entry.target.play().catch(function () {});
+            } else {
+                entry.target.pause();
+            }
+        });
+    }, { root: reelFeed, threshold: 0.6 });
+
+    function makeSlot(file, index) {
+        const url = URL.createObjectURL(file);
+        reelUrls.push(url);
+
+        const slot = document.createElement("div");
+        slot.className = "reel-slot";
+
+        const video = document.createElement("video");
+        video.src = url;
+        video.controls = true;
+        video.loop = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "metadata";
+        slot.appendChild(video);
+
+        const bar = document.createElement("div");
+        bar.className = "reel-bar";
+
+        const count = document.createElement("span");
+        count.className = "reel-count";
+        count.textContent = (index + 1) + " / " + reelVideos.length;
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "reel-remove";
+        remove.textContent = "Remove";
+        remove.addEventListener("click", function () {
+            reelVideos.splice(index, 1);
+            renderReels(Math.max(0, index - 1));
+        });
+
+        bar.appendChild(count);
+        bar.appendChild(remove);
+        slot.appendChild(bar);
+        return slot;
+    }
+
+    // The empty slot below the last video
+    function makeAddSlot() {
+        const slot = document.createElement("div");
+        slot.className = "reel-slot reel-add";
+
+        const icon = document.createElement("div");
+        icon.className = "reel-add-icon";
+        icon.innerHTML = PLUS_SVG;
+
+        const text = document.createElement("p");
+        text.textContent = "Add another video";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pic-primary";
+        btn.textContent = "Select video";
+        btn.addEventListener("click", function () { fileInput.click(); });
+
+        slot.appendChild(icon);
+        slot.appendChild(text);
+        slot.appendChild(btn);
+        return slot;
+    }
+
+    function updateReelMode() {
+        const on = (mode === "reel") && reelVideos.length > 0;
+        box.classList.toggle("reel-mode", on);
+        reelFeed.hidden = !on;
+        if (!on) pauseAll();
+    }
+
+    function renderReels(scrollTo) {
+        observer.disconnect();
+        reelUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+        reelUrls = [];
+        reelFeed.innerHTML = "";
+
+        reelVideos.forEach(function (file, i) {
+            reelFeed.appendChild(makeSlot(file, i));
+        });
+        if (reelVideos.length > 0) reelFeed.appendChild(makeAddSlot());
+
+        reelFeed.querySelectorAll("video").forEach(function (v) { observer.observe(v); });
+
+        updateReelMode();
+        updateNext();
+
+        if (reelVideos.length > 0 && scrollTo !== undefined) {
+            reelFeed.scrollTo({ top: reelFeed.clientHeight * scrollTo, behavior: "smooth" });
+        }
+    }
+
+    function addReelFiles(files) {
+        const videos = files.filter(function (f) {
+            return isVideo(f) && reelVideos.indexOf(f) === -1;
+        });
+        if (videos.length === 0) {
+            note.textContent = "Please choose video files.";
+            return;
+        }
+        const firstNew = reelVideos.length;
+        reelVideos = reelVideos.concat(videos);
+        renderReels(firstNew);
+    }
+
+    function resetReels() {
+        observer.disconnect();
+        reelUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+        reelUrls = [];
+        reelVideos = [];
+        reelFeed.innerHTML = "";
+        updateReelMode();
+    }
+
+    // ----- The grid of small pictures (and videos you picked earlier) -----
+
     function render() {
         urls.forEach(function (u) { URL.revokeObjectURL(u); });
         urls = [];
@@ -1559,9 +1689,7 @@
         gallery.querySelectorAll(".create-thumb").forEach(function (t) { t.remove(); });
 
         const media = loadedFiles
-                .filter(function (f) {
-                    return mode === "reel" ? isVideo(f) : (isImage(f) || isVideo(f));
-                })
+                .filter(function (f) { return mode === "reel" ? isVideo(f) : isImage(f); })
                 .sort(function (a, b) { return b.lastModified - a.lastModified; })
                 .slice(0, MAX_SHOWN);
 
@@ -1574,7 +1702,7 @@
             } else {
                 empty.textContent = mode === "reel"
                         ? "No videos found there. Choose files that contain videos."
-                        : "No photos or videos found there.";
+                        : "No photos found there.";
             }
         }
 
@@ -1605,6 +1733,10 @@
             }
 
             thumb.addEventListener("click", function () {
+                if (mode === "reel") {
+                    addReelFiles([file]);
+                    return;
+                }
                 gallery.querySelectorAll(".create-thumb").forEach(function (t) {
                     t.classList.remove("selected");
                 });
@@ -1646,9 +1778,15 @@
     });
 
     fileInput.addEventListener("change", function () {
-        loadedFiles = Array.from(fileInput.files);
+        const files = Array.from(fileInput.files);
         fileInput.value = "";
-        render();
+
+        if (mode === "reel") {
+            addReelFiles(files);
+        } else {
+            loadedFiles = files;
+            render();
+        }
     });
 
     // Post, Story and Reel tabs
@@ -1659,6 +1797,7 @@
             mode = tab.dataset.mode;
             updateToolbar();
             render();
+            updateReelMode();
         });
     });
 
@@ -1672,6 +1811,8 @@
 
     function closeCreate() {
         modal.hidden = true;
+        resetReels();         // stops the videos; reels cannot be posted yet
+        updateNext();
     }
 
     document.getElementById("createBtn").addEventListener("click", function () {
