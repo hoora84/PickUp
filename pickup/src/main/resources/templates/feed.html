@@ -1508,7 +1508,6 @@
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
     const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
 
-    const PLUS_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
 
     // Browsers other than Chrome and Edge cannot open a folder
     const foldersSupported = !!window.showDirectoryPicker;
@@ -1534,7 +1533,9 @@
     function updateToolbar() {
         pickFolder.hidden = (mode === "reel") || !foldersSupported;
         fileInput.accept = (mode === "reel") ? "video/*" : "image/*,video/*";
+        fileInput.multiple = (mode !== "reel");
     }
+    
 
     function updateNext() {
         if (mode === "story") {
@@ -1542,7 +1543,7 @@
             next.disabled = true;
         } else if (mode === "reel") {
             note.textContent = reelVideos.length > 0
-                    ? reelVideos.length + (reelVideos.length === 1 ? " video" : " videos") + " ready. Reels are coming soon."
+                    ? "Video ready. Reels are coming soon."
                     : "Choose a video for your reel.";
             next.disabled = true;
         } else {
@@ -1568,7 +1569,7 @@
         });
     }, { root: reelFeed, threshold: 0.6 });
 
-    function makeSlot(file, index) {
+        function makeSlot(file) {
         const url = URL.createObjectURL(file);
         reelUrls.push(url);
 
@@ -1587,49 +1588,48 @@
         const bar = document.createElement("div");
         bar.className = "reel-bar";
 
-        const count = document.createElement("span");
-        count.className = "reel-count";
-        count.textContent = (index + 1) + " / " + reelVideos.length;
-
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "reel-remove";
         remove.textContent = "Remove";
         remove.addEventListener("click", function () {
-            reelVideos.splice(index, 1);
-            renderReels(Math.max(0, index - 1));
+            reelVideos = [];
+            renderReels();
         });
 
-        bar.appendChild(count);
         bar.appendChild(remove);
         slot.appendChild(bar);
         return slot;
     }
 
-    // The empty slot below the last video
-    function makeAddSlot() {
-        const slot = document.createElement("div");
-        slot.className = "reel-slot reel-add";
+    function renderReels() {
+        observer.disconnect();
+        reelUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+        reelUrls = [];
+        reelFeed.innerHTML = "";
 
-        const icon = document.createElement("div");
-        icon.className = "reel-add-icon";
-        icon.innerHTML = PLUS_SVG;
+        if (reelVideos.length > 0) {
+            reelFeed.appendChild(makeSlot(reelVideos[0]));
+        }
 
-        const text = document.createElement("p");
-        text.textContent = "Add another video";
+        reelFeed.querySelectorAll("video").forEach(function (v) { observer.observe(v); });
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "pic-primary";
-        btn.textContent = "Select video";
-        btn.addEventListener("click", function () { fileInput.click(); });
-
-        slot.appendChild(icon);
-        slot.appendChild(text);
-        slot.appendChild(btn);
-        return slot;
+        updateReelMode();
+        updateNext();
     }
 
+    // Only one video at a time: a new one replaces the old one
+    function addReelFiles(files) {
+        const video = files.find(function (f) { return isVideo(f); });
+        if (!video) {
+            note.textContent = "Please choose a video file.";
+            return;
+        }
+        reelVideos = [video];
+        renderReels();
+    }
+
+    
     function updateReelMode() {
         const on = (mode === "reel") && reelVideos.length > 0;
         reelFeed.hidden = !on;      // the videos take the place of the list...
@@ -1637,39 +1637,7 @@
         if (!on) pauseAll();
     }
 
-    function renderReels(scrollTo) {
-        observer.disconnect();
-        reelUrls.forEach(function (u) { URL.revokeObjectURL(u); });
-        reelUrls = [];
-        reelFeed.innerHTML = "";
-
-        reelVideos.forEach(function (file, i) {
-            reelFeed.appendChild(makeSlot(file, i));
-        });
-        if (reelVideos.length > 0) reelFeed.appendChild(makeAddSlot());
-
-        reelFeed.querySelectorAll("video").forEach(function (v) { observer.observe(v); });
-
-        updateReelMode();
-        updateNext();
-
-        if (reelVideos.length > 0 && scrollTo !== undefined) {
-            reelFeed.scrollTo({ top: reelFeed.clientHeight * scrollTo, behavior: "smooth" });
-        }
-    }
-
-    function addReelFiles(files) {
-        const videos = files.filter(function (f) {
-            return isVideo(f) && reelVideos.indexOf(f) === -1;
-        });
-        if (videos.length === 0) {
-            note.textContent = "Please choose video files.";
-            return;
-        }
-        const firstNew = reelVideos.length;
-        reelVideos = reelVideos.concat(videos);
-        renderReels(firstNew);
-    }
+    
 
     function resetReels() {
         observer.disconnect();

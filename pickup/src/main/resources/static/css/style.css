@@ -3082,38 +3082,14 @@ body {
     background-color: rgba(0, 0, 0, 0.85);
 }
 
-.reel-add {
-    flex-direction: column;
-    gap: 14px;
-    background-color: #1a1a1a;
-    color: #ffffff;
-    text-align: center;
-}
 
-.reel-add-icon {
-    width: 72px;
-    height: 72px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 2px dashed rgba(255, 255, 255, 0.5);
-    border-radius: 50%;
-}
 
 .reel-add-icon svg {
     width: 34px;
     height: 34px;
 }
 
-.reel-add p {
-    font-size: 16px;
-    font-weight: 600;
-}
 
-.reel-add .pic-primary {
-    flex: none;
-    padding: 10px 28px;
-}
 
 /* Reel tab: the videos stay inside the box, as tall as the box */
 .reel-feed {
