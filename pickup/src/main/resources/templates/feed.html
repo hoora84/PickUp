@@ -1632,8 +1632,8 @@
 
     function updateReelMode() {
         const on = (mode === "reel") && reelVideos.length > 0;
-        box.classList.toggle("reel-mode", on);
-        reelFeed.hidden = !on;
+        reelFeed.hidden = !on;      // the videos take the place of the list...
+        gallery.hidden = on;        // ...inside the same box
         if (!on) pauseAll();
     }
 

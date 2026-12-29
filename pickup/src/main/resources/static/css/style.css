@@ -3114,3 +3114,14 @@ body {
     flex: none;
     padding: 10px 28px;
 }
+
+/* Reel tab: the videos stay inside the box, as tall as the box */
+.reel-feed {
+    height: 280px;
+    border: 1px solid #eeeeee;
+    border-radius: 12px;
+}
+
+.reel-slot video {
+    object-fit: contain;
+}
