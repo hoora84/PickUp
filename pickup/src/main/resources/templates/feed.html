@@ -43,7 +43,7 @@
                 </svg>
             </a>
 
-            <button type="button" class="nav-icon" title="Reels" aria-label="Reels">
+            <a href="/reels" class="nav-icon" title="Reels" aria-label="Reels">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                      stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="3" width="18" height="18" rx="4"></rect>
@@ -52,7 +52,7 @@
                     <line x1="14" y1="3" x2="17" y2="9"></line>
                     <polygon points="10.5 12 15.5 15 10.5 18"></polygon>
                 </svg>
-            </button>
+            </a>
 
             <button type="button" class="nav-icon" id="createBtn" title="Create" aria-label="Create">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -1102,242 +1102,10 @@
     </div>
 </div>
 
-<script>
-(function () {
-    const modal = document.getElementById("createModal");
-    const gallery = document.getElementById("createGallery");
-    const empty = document.getElementById("createEmpty");
-    const note = document.getElementById("createNote");
-    const next = document.getElementById("createNext");
-    const pickFolder = document.getElementById("pickFolder");
-    const fileInput = document.getElementById("createFiles");
-    const preview = document.getElementById("createPreview");
-    const previewVideo = document.getElementById("createVideo");
-    const tabs = document.querySelectorAll(".create-tab");
+<div class="toast" id="reelToast" hidden>
+    Your reel was shared. <a href="/reels">Watch it in Reels</a>
+</div>
 
-    const MAX_SHOWN = 30;
-    const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
-    const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
-
-    // Browsers other than Chrome and Edge cannot open a folder
-    const foldersSupported = !!window.showDirectoryPicker;
-
-    let mode = "post";
-    let selected = null;
-    let loadedFiles = [];
-    let urls = [];
-
-    function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
-    function isVideo(f) { return f.type.indexOf("video/") === 0 || VIDEO_EXT.test(f.name); }
-
-    function startText() {
-        if (mode === "reel") return "Select videos from your computer to see them here.";
-        return foldersSupported
-                ? "Choose a folder or select files to see your newest photos here."
-                : "Select files to see your photos here.";
-    }
-
-    // The buttons and the file chooser depend on the tab
-    function updateToolbar() {
-        pickFolder.hidden = (mode === "reel") || !foldersSupported;
-        fileInput.accept = (mode === "reel") ? "video/*" : "image/*,video/*";
-    }
-
-    function updateNext() {
-        if (mode === "story") {
-            note.textContent = "Stories are coming soon.";
-            next.disabled = true;
-        } else if (mode === "reel") {
-            note.textContent = selected
-                    ? "Video selected. Reels are coming soon."
-                    : "Choose a video for your reel.";
-            next.disabled = true;
-        } else {
-            note.textContent = "Choose a photo for your post.";
-            next.disabled = !selected;
-        }
-    }
-
-    // The big video that fills the panel (Reel tab)
-    function openPreview(file) {
-        const url = URL.createObjectURL(file);
-        urls.push(url);
-        previewVideo.src = url;
-        previewVideo.play().catch(function () {});
-        gallery.hidden = true;
-        preview.hidden = false;
-    }
-
-    function closePreview() {
-        previewVideo.pause();
-        previewVideo.removeAttribute("src");
-        previewVideo.load();
-        preview.hidden = true;
-        gallery.hidden = false;
-    }
-
-    // Show the newest files that fit the tab: videos on Reel, photos on the others
-    function render(autoOpen) {
-        closePreview();
-        urls.forEach(function (u) { URL.revokeObjectURL(u); });
-        urls = [];
-        selected = null;
-        gallery.querySelectorAll(".create-thumb").forEach(function (t) { t.remove(); });
-
-        const media = loadedFiles
-                .filter(function (f) { return mode === "reel" ? isVideo(f) : isImage(f); })
-                .sort(function (a, b) { return b.lastModified - a.lastModified; })
-                .slice(0, MAX_SHOWN);
-
-        if (media.length > 0) {
-            empty.hidden = true;
-        } else {
-            empty.hidden = false;
-            if (loadedFiles.length === 0) {
-                empty.textContent = startText();
-            } else {
-                empty.textContent = mode === "reel"
-                        ? "No videos found there. Choose files that contain videos."
-                        : "No photos found there.";
-            }
-        }
-
-        media.forEach(function (file) {
-            const url = URL.createObjectURL(file);
-            urls.push(url);
-
-            const thumb = document.createElement("button");
-            thumb.type = "button";
-            thumb.className = "create-thumb";
-
-            if (isVideo(file)) {
-                const video = document.createElement("video");
-                video.src = url + "#t=0.1";
-                video.preload = "metadata";
-                video.muted = true;
-                thumb.appendChild(video);
-
-                const badge = document.createElement("span");
-                badge.className = "create-video-badge";
-                badge.textContent = "\u25B6";
-                thumb.appendChild(badge);
-            } else {
-                const img = document.createElement("img");
-                img.src = url;
-                img.alt = "";
-                thumb.appendChild(img);
-            }
-
-            thumb.addEventListener("click", function () {
-                selected = file;
-                if (mode === "reel") {
-                    updateNext();
-                    openPreview(file);
-                } else {
-                    gallery.querySelectorAll(".create-thumb").forEach(function (t) {
-                        t.classList.remove("selected");
-                    });
-                    thumb.classList.add("selected");
-                    updateNext();
-                }
-            });
-
-            gallery.appendChild(thumb);
-        });
-
-        updateNext();
-
-        // Only one video chosen on the Reel tab: show it big straight away
-        if (mode === "reel" && media.length === 1 && autoOpen !== false) {
-            selected = media[0];
-            updateNext();
-            openPreview(media[0]);
-        }
-    }
-
-    // Choose a folder (Chrome and Edge, not on the Reel tab)
-    pickFolder.addEventListener("click", async function () {
-        try {
-            const dir = await window.showDirectoryPicker();
-            const files = [];
-            for await (const entry of dir.values()) {
-                if (entry.kind === "file") {
-                    const file = await entry.getFile();
-                    if (isImage(file) || isVideo(file)) files.push(file);
-                }
-            }
-            loadedFiles = files;
-            render();
-        } catch (err) {
-            if (err && err.name !== "AbortError") {
-                empty.hidden = false;
-                empty.textContent = "The browser did not allow this folder. Try a subfolder such as Pictures, or use Select files.";
-            }
-        }
-    });
-
-    // Select files (works in every browser)
-    document.getElementById("pickFiles").addEventListener("click", function () {
-        fileInput.click();
-    });
-
-    fileInput.addEventListener("change", function () {
-        loadedFiles = Array.from(fileInput.files);
-        fileInput.value = "";
-        render();
-    });
-
-    // Back from the big video to the list of videos
-    document.getElementById("createBack").addEventListener("click", function () {
-        render(false);
-    });
-
-    // Post, Story and Reel tabs
-    tabs.forEach(function (tab) {
-        tab.addEventListener("click", function () {
-            tabs.forEach(function (t) { t.classList.remove("active"); });
-            tab.classList.add("active");
-            mode = tab.dataset.mode;
-            updateToolbar();
-            render();
-        });
-    });
-
-    // Next: continue in the Create post window with the chosen photo
-    next.addEventListener("click", function () {
-        if (mode === "post" && selected && isImage(selected)) {
-            closeCreate();
-            window.openPostWithPhoto(selected);
-        }
-    });
-
-    function closeCreate() {
-        modal.hidden = true;
-        if (!preview.hidden) render(false);      // stops the video      // stops the video
-    }
-
-    document.getElementById("createBtn").addEventListener("click", function () {
-        modal.hidden = false;
-        updateToolbar();
-        updateNext();
-    });
-
-    document.getElementById("createClose").addEventListener("click", closeCreate);
-
-    modal.addEventListener("click", function (e) {
-        if (e.target === modal) closeCreate();
-    });
-
-    document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeCreate();
-    });
-
-    // Start
-    empty.textContent = startText();
-    updateToolbar();
-    updateNext();
-})();
-</script>
 
 <script>
 (function () {
@@ -1470,6 +1238,7 @@
             <button type="button" class="pic-secondary create-pick" id="pickFiles">Select files</button>
             <input type="file" id="createFiles" accept="image/*,video/*" multiple hidden>
             <span class="create-note" id="createNote">Choose a photo for your post.</span>
+            <button type="button" class="pic-primary reel-post" id="reelPostBtn" hidden>Post</button>
         </div>
 
         <div class="create-gallery" id="createGallery">
@@ -1494,20 +1263,22 @@
 <script>
 (function () {
     const modal = document.getElementById("createModal");
-    const box = modal.querySelector(".create-box");
     const gallery = document.getElementById("createGallery");
     const empty = document.getElementById("createEmpty");
     const note = document.getElementById("createNote");
     const next = document.getElementById("createNext");
     const pickFolder = document.getElementById("pickFolder");
+    const pickFiles = document.getElementById("pickFiles");
+    const reelPost = document.getElementById("reelPostBtn");
     const fileInput = document.getElementById("createFiles");
     const reelFeed = document.getElementById("reelFeed");
     const tabs = document.querySelectorAll(".create-tab");
 
     const MAX_SHOWN = 30;
+    const MAX_VIDEO = 50 * 1024 * 1024;
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
     const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
-
+    const REEL_EXT = /\.(mp4|m4v|webm|mov)$/i;
 
     // Browsers other than Chrome and Edge cannot open a folder
     const foldersSupported = !!window.showDirectoryPicker;
@@ -1516,7 +1287,7 @@
     let selected = null;
     let loadedFiles = [];
     let urls = [];            // small pictures in the grid
-    let reelVideos = [];      // the videos stacked on the Reel tab
+    let reelVideos = [];      // the chosen reel video
     let reelUrls = [];
 
     function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
@@ -1529,13 +1300,18 @@
                 : "Select files to see your photos here.";
     }
 
-    // The buttons and the file chooser depend on the tab
+    // Which buttons show depends on the tab and on whether a video is chosen
     function updateToolbar() {
+        const hasReel = (mode === "reel") && reelVideos.length > 0;
+
         pickFolder.hidden = (mode === "reel") || !foldersSupported;
+        pickFiles.hidden = hasReel;                 // gone after a video is chosen
+        reelPost.hidden = !hasReel;                 // Post appears on the right
+        next.parentElement.hidden = (mode === "reel");
+
         fileInput.accept = (mode === "reel") ? "video/*" : "image/*,video/*";
         fileInput.multiple = (mode !== "reel");
     }
-    
 
     function updateNext() {
         if (mode === "story") {
@@ -1543,22 +1319,20 @@
             next.disabled = true;
         } else if (mode === "reel") {
             note.textContent = reelVideos.length > 0
-                    ? "Video ready. Reels are coming soon."
+                    ? "Ready to share your reel."
                     : "Choose a video for your reel.";
-            next.disabled = true;
         } else {
             note.textContent = "Choose a photo for your post.";
             next.disabled = !selected;
         }
     }
 
-    // ----- The Reel feed: one full-panel video after another -----
+    // ----- The Reel tab: the chosen video fills the box -----
 
     function pauseAll() {
         reelFeed.querySelectorAll("video").forEach(function (v) { v.pause(); });
     }
 
-    // Only the video you are looking at plays
     const observer = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
             if (entry.isIntersecting) {
@@ -1569,7 +1343,7 @@
         });
     }, { root: reelFeed, threshold: 0.6 });
 
-        function makeSlot(file) {
+    function makeSlot(file) {
         const url = URL.createObjectURL(file);
         reelUrls.push(url);
 
@@ -1602,6 +1376,13 @@
         return slot;
     }
 
+    function updateReelMode() {
+        const on = (mode === "reel") && reelVideos.length > 0;
+        reelFeed.hidden = !on;      // the video takes the place of the list...
+        gallery.hidden = on;        // ...inside the same box
+        if (!on) pauseAll();
+    }
+
     function renderReels() {
         observer.disconnect();
         reelUrls.forEach(function (u) { URL.revokeObjectURL(u); });
@@ -1615,6 +1396,7 @@
         reelFeed.querySelectorAll("video").forEach(function (v) { observer.observe(v); });
 
         updateReelMode();
+        updateToolbar();
         updateNext();
     }
 
@@ -1625,19 +1407,17 @@
             note.textContent = "Please choose a video file.";
             return;
         }
+        if (!REEL_EXT.test(video.name)) {
+            note.textContent = "Please choose an MP4, WEBM or MOV video.";
+            return;
+        }
+        if (video.size > MAX_VIDEO) {
+            note.textContent = "This video is too large. The limit is 50 MB.";
+            return;
+        }
         reelVideos = [video];
         renderReels();
     }
-
-    
-    function updateReelMode() {
-        const on = (mode === "reel") && reelVideos.length > 0;
-        reelFeed.hidden = !on;      // the videos take the place of the list...
-        gallery.hidden = on;        // ...inside the same box
-        if (!on) pauseAll();
-    }
-
-    
 
     function resetReels() {
         observer.disconnect();
@@ -1648,7 +1428,7 @@
         updateReelMode();
     }
 
-    // ----- The grid of small pictures (and videos you picked earlier) -----
+    // ----- The grid of small pictures -----
 
     function render() {
         urls.forEach(function (u) { URL.revokeObjectURL(u); });
@@ -1741,7 +1521,7 @@
     });
 
     // Select files (works in every browser)
-    document.getElementById("pickFiles").addEventListener("click", function () {
+    pickFiles.addEventListener("click", function () {
         fileInput.click();
     });
 
@@ -1763,13 +1543,14 @@
             tabs.forEach(function (t) { t.classList.remove("active"); });
             tab.classList.add("active");
             mode = tab.dataset.mode;
-            updateToolbar();
             render();
             updateReelMode();
+            updateToolbar();
+            updateNext();
         });
     });
 
-    // Next: continue in the Create post window with the chosen photo
+    // Next (Post tab): continue in the Create post window with the chosen photo
     next.addEventListener("click", function () {
         if (mode === "post" && selected && isImage(selected)) {
             closeCreate();
@@ -1777,9 +1558,41 @@
         }
     });
 
+    // Post (Reel tab): upload the video and save it as a reel
+    reelPost.addEventListener("click", function () {
+        if (reelVideos.length === 0) return;
+
+        const form = new FormData();
+        form.append("video", reelVideos[0]);
+
+        const headers = {};
+        headers[document.querySelector('meta[name="_csrf_header"]').content] =
+                document.querySelector('meta[name="_csrf"]').content;
+
+        reelPost.disabled = true;
+        reelPost.textContent = "Posting...";
+
+        fetch("/reels", { method: "POST", headers: headers, body: form })
+            .then(function (response) {
+                if (!response.ok) throw new Error("failed");
+                closeCreate();
+                const toast = document.getElementById("reelToast");
+                toast.hidden = false;
+                setTimeout(function () { toast.hidden = true; }, 6000);
+            })
+            .catch(function () {
+                alert("Could not share your reel. The video must be an MP4, WEBM or MOV file under 50 MB.");
+            })
+            .finally(function () {
+                reelPost.disabled = false;
+                reelPost.textContent = "Post";
+            });
+    });
+
     function closeCreate() {
         modal.hidden = true;
-        resetReels();         // stops the videos; reels cannot be posted yet
+        resetReels();         // stops the video
+        updateToolbar();
         updateNext();
     }
 
@@ -1803,6 +1616,72 @@
     empty.textContent = startText();
     updateToolbar();
     updateNext();
+})();
+</script>
+
+<script>
+(function () {
+    const modal = document.getElementById("shareModal");
+    const linkInput = document.getElementById("shareLink");
+    const copyBtn = document.getElementById("copyBtn");
+    const moreBtn = document.getElementById("moreBtn");
+    const q = encodeURIComponent;
+
+    let currentUrl = "";
+    let currentText = "";
+
+    function openShare(postId, text) {
+        currentUrl = window.location.origin + "/p/" + postId;
+        currentText = text;
+
+        linkInput.value = currentUrl;
+        document.getElementById("shareWhatsapp").href = "https://wa.me/?text=" + q(currentText + " " + currentUrl);
+        document.getElementById("shareFacebook").href = "https://www.facebook.com/sharer/sharer.php?u=" + q(currentUrl);
+        document.getElementById("shareX").href = "https://twitter.com/intent/tweet?text=" + q(currentText) + "&url=" + q(currentUrl);
+        document.getElementById("shareTelegram").href = "https://t.me/share/url?url=" + q(currentUrl) + "&text=" + q(currentText);
+        document.getElementById("shareEmail").href = "mailto:?subject=" + q("A post on Pickup") + "&body=" + q(currentText + " " + currentUrl);
+
+        copyBtn.textContent = "Copy link";
+        modal.hidden = false;
+    }
+
+    function closeShare() {
+        modal.hidden = true;
+    }
+
+    // Any Share button under a post
+    document.addEventListener("click", function (e) {
+        const btn = e.target.closest(".post-share");
+        if (!btn) return;
+
+        const who = btn.closest(".post-item").querySelector(".post-author-link").textContent;
+        openShare(btn.dataset.id, "Check out " + who + "'s post on Pickup!");
+    });
+
+    document.getElementById("shareClose").addEventListener("click", closeShare);
+
+    modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeShare();
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") closeShare();
+    });
+
+    copyBtn.addEventListener("click", function () {
+        navigator.clipboard.writeText(currentUrl).then(function () {
+            copyBtn.textContent = "Copied!";
+            setTimeout(function () { copyBtn.textContent = "Copy link"; }, 2000);
+        });
+    });
+
+    // The phone or computer's own share menu, when the browser supports it
+    if (navigator.share) {
+        moreBtn.hidden = false;
+        moreBtn.addEventListener("click", function () {
+            navigator.share({ title: "Pickup", text: currentText, url: currentUrl }).catch(function () {});
+        });
+    }
 })();
 </script>
 

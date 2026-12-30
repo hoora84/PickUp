@@ -3101,3 +3101,93 @@ body {
 .reel-slot video {
     object-fit: contain;
 }
+
+/* Reels page */
+.reels-feed {
+    height: calc(100vh - 64px);
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+}
+
+.reel-item {
+    height: calc(100vh - 64px);
+    padding: 16px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+}
+
+.reel-card {
+    position: relative;
+    height: 100%;
+    aspect-ratio: 9 / 16;
+    max-width: 100%;
+    overflow: hidden;
+    background-color: #000000;
+    border-radius: 16px;
+}
+
+.reel-card video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.reel-info {
+    position: absolute;
+    left: 14px;
+    bottom: 64px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #ffffff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.reel-info .user-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 15px;
+}
+
+.reel-info a {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    text-decoration: none;
+}
+
+.reel-info small {
+    font-size: 12px;
+    opacity: 0.85;
+}
+
+.reel-delete {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    padding: 6px 14px;
+    background-color: rgba(0, 0, 0, 0.6);
+    border: none;
+    border-radius: 14px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.reel-delete:hover {
+    background-color: rgba(0, 0, 0, 0.85);
+}
+
+/* Post button on the right of the Reel tab */
+.reel-post {
+    flex: none;
+    margin-left: auto;
+    padding: 9px 28px;
+    font-size: 14px;
+}

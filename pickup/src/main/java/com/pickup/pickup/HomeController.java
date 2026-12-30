@@ -47,6 +47,15 @@ import java.util.HashMap;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.util.Objects;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.UUID;
+
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+
 
 
 @Controller
@@ -64,6 +73,13 @@ public class HomeController {
     private final PostCommentRepository postCommentRepository;
     private final CommentLikeRepository commentLikeRepository;
     private final SavedPostRepository savedPostRepository;
+    private final ReelRepository reelRepository;
+
+    private static final Path REEL_DIR = Paths.get("uploads", "reels");
+    private static final long MAX_VIDEO = 50L * 1024 * 1024;
+    private static final Map<String, String> VIDEO_TYPES = Map.of(
+            "mp4", "video/mp4", "m4v", "video/mp4",
+            "webm", "video/webm", "mov", "video/quicktime");
 
     private static final Set<String> BLOCKED_TYPES =
             Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
@@ -74,7 +90,7 @@ public class HomeController {
     private static final DateTimeFormatter POST_TIME =
             DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
-    public HomeController(UserRepository userRepository,
+        public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
                           FollowRequestRepository followRequestRepository,
                           ChatMessageRepository chatMessageRepository,
@@ -84,6 +100,7 @@ public class HomeController {
                           PostCommentRepository postCommentRepository,
                           CommentLikeRepository commentLikeRepository,
                           SavedPostRepository savedPostRepository,
+                          ReelRepository reelRepository,
                           SignalingHandler signalingHandler,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -96,9 +113,11 @@ public class HomeController {
         this.postCommentRepository = postCommentRepository;
         this.commentLikeRepository = commentLikeRepository;
         this.savedPostRepository = savedPostRepository;
+        this.reelRepository = reelRepository;
         this.signalingHandler = signalingHandler;
         this.passwordEncoder = passwordEncoder;
     }
+
      private static final Logger logger =
             LoggerFactory.getLogger(HomeController.class);
 
@@ -1117,6 +1136,102 @@ public ResponseEntity<String> markSeen(@PathVariable Long otherId, HttpSession s
     List<ChatMessage> list = chatMessageRepository.findBySenderIdAndRecipientIdAndSeenFalse(otherId, userId);
     list.forEach(m -> m.setSeen(true));
     chatMessageRepository.saveAll(list);
+    return ResponseEntity.ok("ok");
+}
+
+@PostMapping("/reels")
+@ResponseBody
+public ResponseEntity<String> createReel(@RequestParam MultipartFile video,
+                                         HttpSession session) throws IOException {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body("login");
+    }
+
+    String name = cleanFileName(video.getOriginalFilename());
+    String extension = name.contains(".")
+            ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : "";
+
+    if (video.isEmpty() || video.getSize() > MAX_VIDEO || !VIDEO_TYPES.containsKey(extension)) {
+        return ResponseEntity.badRequest().body("invalid");
+    }
+
+    Files.createDirectories(REEL_DIR);
+    String fileName = UUID.randomUUID() + "." + extension;
+    Files.copy(video.getInputStream(), REEL_DIR.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+
+    reelRepository.save(new Reel(userId, fileName, VIDEO_TYPES.get(extension)));
+    return ResponseEntity.ok("ok");
+}
+
+@GetMapping("/reels")
+public String reels(HttpSession session, Model model) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return "redirect:/login";
+    }
+
+    List<Long> authorIds = new ArrayList<>(followRepository.findByFollowerId(userId).stream()
+            .map(Follow::getFollowingId)
+            .toList());
+    authorIds.add(userId);
+
+    List<Reel> reels = reelRepository.findTop30ByAuthorIdInOrderByIdDesc(authorIds);
+
+    Map<Long, User> authors = userRepository.findAllById(authorIds).stream()
+            .collect(Collectors.toMap(User::getId, u -> u));
+
+    List<ReelView> views = reels.stream()
+            .filter(r -> authors.containsKey(r.getAuthorId()))
+            .map(r -> {
+                User a = authors.get(r.getAuthorId());
+                return new ReelView(r.getId(), a.getId(), a.getUsername(),
+                        a.getFullName().substring(0, 1).toUpperCase(),
+                        a.getProfilePicture() != null,
+                        r.getCreatedAt().format(POST_TIME),
+                        a.getId().equals(userId));
+            })
+            .toList();
+
+    model.addAttribute("reels", views);
+    return "reels";
+}
+
+@GetMapping("/reels/{id}/video")
+public ResponseEntity<Resource> reelVideo(@PathVariable Long id, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    Reel reel = reelRepository.findById(id).orElse(null);
+    if (userId == null || reel == null) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    boolean allowed = reel.getAuthorId().equals(userId)
+            || followRepository.existsByFollowerIdAndFollowingId(userId, reel.getAuthorId());
+    if (!allowed) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    Path file = REEL_DIR.resolve(reel.getFileName());
+    if (!Files.exists(file)) {
+        return ResponseEntity.notFound().build();
+    }
+
+    return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(reel.getContentType()))
+            .body(new FileSystemResource(file));
+}
+
+@PostMapping("/reels/{id}/delete")
+@ResponseBody
+public ResponseEntity<String> deleteReel(@PathVariable Long id, HttpSession session) throws IOException {
+    Long userId = (Long) session.getAttribute("userId");
+    Reel reel = reelRepository.findById(id).orElse(null);
+    if (userId == null || reel == null || !reel.getAuthorId().equals(userId)) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body("error");
+    }
+
+    Files.deleteIfExists(REEL_DIR.resolve(reel.getFileName()));
+    reelRepository.delete(reel);
     return ResponseEntity.ok("ok");
 }
 
