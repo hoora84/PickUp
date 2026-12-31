@@ -41,11 +41,12 @@
     </nav>
 
     <main class="reels-feed">
+        <div class="sound-hint" id="soundHint" hidden>Tap anywhere to turn the sound on</div>
 
         <section class="reel-item" th:each="r : ${reels}">
             <div class="reel-card">
                 <video th:src="@{/reels/{id}/video(id=${r.id()})}"
-                       controls loop muted playsinline preload="metadata"></video>
+                       controls loop playsinline preload="metadata"></video>
 
                 <div class="reel-info">
                     <div class="user-avatar">
@@ -78,11 +79,38 @@
     headers[document.querySelector('meta[name="_csrf_header"]').content] =
             document.querySelector('meta[name="_csrf"]').content;
 
+    const hint = document.getElementById("soundHint");
+    const EVENTS = ["click", "touchstart", "keydown"];
+    let waiting = false;
+
+    // The first tap, click or key press turns the sound on
+    function turnSoundOn() {
+        EVENTS.forEach(function (t) { document.removeEventListener(t, turnSoundOn); });
+        waiting = false;
+        hint.hidden = true;
+        document.querySelectorAll(".reel-card video").forEach(function (v) { v.muted = false; });
+    }
+
+    // Start with the sound on. If the browser refuses, start silently and ask for a tap.
+    function playWithSound(video) {
+        video.muted = false;
+        video.play().catch(function () {
+            video.muted = true;
+            video.play().catch(function () {});
+
+            hint.hidden = false;
+            if (!waiting) {
+                waiting = true;
+                EVENTS.forEach(function (t) { document.addEventListener(t, turnSoundOn); });
+            }
+        });
+    }
+
     // Only the reel you are looking at plays
     const observer = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
             if (entry.isIntersecting) {
-                entry.target.play().catch(function () {});
+                playWithSound(entry.target);
             } else {
                 entry.target.pause();
             }
