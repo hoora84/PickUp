@@ -56,6 +56,8 @@ import java.util.UUID;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 
+import java.util.Comparator;
+
 
 
 @Controller
@@ -81,6 +83,13 @@ public class HomeController {
             "mp4", "video/mp4", "m4v", "video/mp4",
             "webm", "video/webm", "mov", "video/quicktime");
 
+    private final StoryRepository storyRepository;
+
+    private static final Path STORY_DIR = Paths.get("uploads", "stories");
+    private static final Map<String, String> STORY_PHOTO_TYPES = Map.of(
+            "png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg",
+            "gif", "image/gif", "webp", "image/webp");
+
     private static final Set<String> BLOCKED_TYPES =
             Set.of("exe", "bat", "cmd", "com", "msi", "scr", "js", "vbs", "jar", "ps1", "sh");
     private static final Set<String> INLINE_IMAGES =
@@ -90,7 +99,7 @@ public class HomeController {
     private static final DateTimeFormatter POST_TIME =
             DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH);
 
-        public HomeController(UserRepository userRepository,
+            public HomeController(UserRepository userRepository,
                           FollowRepository followRepository,
                           FollowRequestRepository followRequestRepository,
                           ChatMessageRepository chatMessageRepository,
@@ -101,6 +110,7 @@ public class HomeController {
                           CommentLikeRepository commentLikeRepository,
                           SavedPostRepository savedPostRepository,
                           ReelRepository reelRepository,
+                          StoryRepository storyRepository,
                           SignalingHandler signalingHandler,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -114,6 +124,7 @@ public class HomeController {
         this.commentLikeRepository = commentLikeRepository;
         this.savedPostRepository = savedPostRepository;
         this.reelRepository = reelRepository;
+        this.storyRepository = storyRepository;
         this.signalingHandler = signalingHandler;
         this.passwordEncoder = passwordEncoder;
     }
@@ -1232,6 +1243,118 @@ public ResponseEntity<String> deleteReel(@PathVariable Long id, HttpSession sess
 
     Files.deleteIfExists(REEL_DIR.resolve(reel.getFileName()));
     reelRepository.delete(reel);
+    return ResponseEntity.ok("ok");
+}
+
+@PostMapping("/stories")
+@ResponseBody
+public ResponseEntity<String> createStory(@RequestParam MultipartFile media,
+                                          HttpSession session) throws IOException {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body("login");
+    }
+
+    String name = cleanFileName(media.getOriginalFilename());
+    String extension = name.contains(".")
+            ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : "";
+
+    boolean isPhoto = STORY_PHOTO_TYPES.containsKey(extension);
+    String type = isPhoto ? STORY_PHOTO_TYPES.get(extension) : VIDEO_TYPES.get(extension);
+    long limit = isPhoto ? 10L * 1024 * 1024 : MAX_VIDEO;
+
+    if (media.isEmpty() || type == null || media.getSize() > limit) {
+        return ResponseEntity.badRequest().body("invalid");
+    }
+
+    Files.createDirectories(STORY_DIR);
+    String fileName = UUID.randomUUID() + "." + extension;
+    Files.copy(media.getInputStream(), STORY_DIR.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+
+    storyRepository.save(new Story(userId, fileName, type));
+    return ResponseEntity.ok("ok");
+}
+
+@GetMapping("/stories/data")
+@ResponseBody
+public List<StoryGroup> storyData(HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    if (userId == null) {
+        return List.of();
+    }
+
+    List<Long> authorIds = new ArrayList<>(followRepository.findByFollowerId(userId).stream()
+            .map(Follow::getFollowingId)
+            .toList());
+    authorIds.add(userId);
+
+    // Stories live for 24 hours
+    List<Story> stories = storyRepository.findByAuthorIdInAndCreatedAtAfterOrderByIdAsc(
+            authorIds, LocalDateTime.now().minusHours(24));
+
+    Map<Long, List<Story>> byAuthor = stories.stream()
+            .collect(Collectors.groupingBy(Story::getAuthorId));
+
+    Map<Long, User> users = userRepository.findAllById(byAuthor.keySet()).stream()
+            .collect(Collectors.toMap(User::getId, u -> u));
+
+    List<StoryGroup> groups = new ArrayList<>();
+    for (Map.Entry<Long, List<Story>> entry : byAuthor.entrySet()) {
+        User u = users.get(entry.getKey());
+        if (u == null) {
+            continue;
+        }
+        List<StoryItem> items = entry.getValue().stream()
+                .map(s -> new StoryItem(s.getId(),
+                        s.getContentType().startsWith("video/") ? "video" : "image"))
+                .toList();
+        groups.add(new StoryGroup(u.getId(), u.getUsername(),
+                u.getFullName().substring(0, 1).toUpperCase(),
+                u.getProfilePicture() != null, u.getId().equals(userId), items));
+    }
+
+    // My own stories first, then the newest
+    groups.sort(Comparator.comparing((StoryGroup gr) -> !gr.mine())
+            .thenComparing(gr -> -gr.items().get(gr.items().size() - 1).id()));
+    return groups;
+}
+
+@GetMapping("/stories/{id}/media")
+public ResponseEntity<Resource> storyMedia(@PathVariable Long id, HttpSession session) {
+    Long userId = (Long) session.getAttribute("userId");
+    Story story = storyRepository.findById(id).orElse(null);
+    if (userId == null || story == null) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    boolean allowed = story.getAuthorId().equals(userId)
+            || followRepository.existsByFollowerIdAndFollowingId(userId, story.getAuthorId());
+    boolean fresh = story.getCreatedAt().isAfter(LocalDateTime.now().minusHours(24));
+    if (!allowed || !fresh) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    Path file = STORY_DIR.resolve(story.getFileName());
+    if (!Files.exists(file)) {
+        return ResponseEntity.notFound().build();
+    }
+
+    return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(story.getContentType()))
+            .body(new FileSystemResource(file));
+}
+
+@PostMapping("/stories/{id}/delete")
+@ResponseBody
+public ResponseEntity<String> deleteStory(@PathVariable Long id, HttpSession session) throws IOException {
+    Long userId = (Long) session.getAttribute("userId");
+    Story story = storyRepository.findById(id).orElse(null);
+    if (userId == null || story == null || !story.getAuthorId().equals(userId)) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body("error");
+    }
+
+    Files.deleteIfExists(STORY_DIR.resolve(story.getFileName()));
+    storyRepository.delete(story);
     return ResponseEntity.ok("ok");
 }
 
