@@ -1245,6 +1245,8 @@
 
         <div class="story-media" id="storyMedia"></div>
 
+        <p class="story-caption" id="storyCaption" hidden></p>
+
         <button type="button" class="story-nav story-prev" id="storyPrev" aria-label="Previous"></button>
         <button type="button" class="story-nav story-next" id="storyNext" aria-label="Next"></button>
     </div>
@@ -1270,6 +1272,9 @@
         </div>
 
         <div class="reel-feed" id="reelFeed" hidden></div>
+
+        <input type="text" class="story-caption-input" id="storyCaptionInput"
+               placeholder="Add a description for your story..." maxlength="200" hidden>
 
         <div class="create-footer">
             <button type="button" class="pic-primary" id="createNext" disabled>Next</button>
@@ -1297,6 +1302,7 @@
     const fileInput = document.getElementById("createFiles");
     const reelFeed = document.getElementById("reelFeed");
     const tabs = document.querySelectorAll(".create-tab");
+    const caption = document.getElementById("storyCaptionInput");
 
     const MAX_SHOWN = 30;
     const MAX_VIDEO = 50 * 1024 * 1024;
@@ -1421,6 +1427,7 @@
         reelFeed.hidden = !on;      // the file takes the place of the list...
         gallery.hidden = on;        // ...inside the same box
         if (!on) pauseAll();
+        caption.hidden = !(mode === "story" && chosen !== null);
     }
 
     function renderChosen() {
@@ -1446,6 +1453,7 @@
         chosenUrls = [];
         chosen = null;
         reelFeed.innerHTML = "";
+        caption.value = "";
         updateReelMode();
     }
 
@@ -1624,6 +1632,8 @@
 
         const form = new FormData();
         form.append(isReel ? "video" : "media", chosen);
+
+        if (!isReel) form.append("caption", caption.value.trim());
 
         const headers = {};
         headers[document.querySelector('meta[name="_csrf_header"]').content] =
@@ -1864,6 +1874,10 @@
         avatarBox.innerHTML = "";
         avatarBox.appendChild(makeAvatar(group));
         delBtn.hidden = !group.mine;
+
+        const captionBox = document.getElementById("storyCaption");
+        captionBox.textContent = item.caption || "";
+        captionBox.hidden = !item.caption;
 
         // The bars at the top: one for each story of this person
         progress.innerHTML = "";

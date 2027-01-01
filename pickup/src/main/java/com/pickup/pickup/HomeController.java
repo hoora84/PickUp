@@ -1249,11 +1249,14 @@ public ResponseEntity<String> deleteReel(@PathVariable Long id, HttpSession sess
 @PostMapping("/stories")
 @ResponseBody
 public ResponseEntity<String> createStory(@RequestParam MultipartFile media,
+                                          @RequestParam(defaultValue = "") String caption,
                                           HttpSession session) throws IOException {
     Long userId = (Long) session.getAttribute("userId");
     if (userId == null) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body("login");
     }
+
+    caption = caption.trim();
 
     String name = cleanFileName(media.getOriginalFilename());
     String extension = name.contains(".")
@@ -1263,7 +1266,7 @@ public ResponseEntity<String> createStory(@RequestParam MultipartFile media,
     String type = isPhoto ? STORY_PHOTO_TYPES.get(extension) : VIDEO_TYPES.get(extension);
     long limit = isPhoto ? 10L * 1024 * 1024 : MAX_VIDEO;
 
-    if (media.isEmpty() || type == null || media.getSize() > limit) {
+    if (media.isEmpty() || type == null || media.getSize() > limit || caption.length() > 200) {
         return ResponseEntity.badRequest().body("invalid");
     }
 
@@ -1271,7 +1274,7 @@ public ResponseEntity<String> createStory(@RequestParam MultipartFile media,
     String fileName = UUID.randomUUID() + "." + extension;
     Files.copy(media.getInputStream(), STORY_DIR.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
 
-    storyRepository.save(new Story(userId, fileName, type));
+    storyRepository.save(new Story(userId, fileName, type, caption));
     return ResponseEntity.ok("ok");
 }
 
@@ -1306,7 +1309,8 @@ public List<StoryGroup> storyData(HttpSession session) {
         }
         List<StoryItem> items = entry.getValue().stream()
                 .map(s -> new StoryItem(s.getId(),
-                        s.getContentType().startsWith("video/") ? "video" : "image"))
+                        s.getContentType().startsWith("video/") ? "video" : "image",
+                        s.getCaption() == null ? "" : s.getCaption()))
                 .toList();
         groups.add(new StoryGroup(u.getId(), u.getUsername(),
                 u.getFullName().substring(0, 1).toUpperCase(),

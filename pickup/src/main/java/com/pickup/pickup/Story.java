@@ -12,6 +12,9 @@ public class Story {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(length = 200)
+    private String caption;
+
     private Long authorId;
     private String fileName;
     private String contentType;
@@ -19,10 +22,11 @@ public class Story {
 
     public Story() {}
 
-    public Story(Long authorId, String fileName, String contentType) {
+    public Story(Long authorId, String fileName, String contentType, String caption) {
         this.authorId = authorId;
         this.fileName = fileName;
         this.contentType = contentType;
+        this.caption = caption;
     }
 
     public Long getId() { return id; }
@@ -30,4 +34,5 @@ public class Story {
     public String getFileName() { return fileName; }
     public String getContentType() { return contentType; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public String getCaption() { return caption; }
 }

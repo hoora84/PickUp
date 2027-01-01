@@ -3371,3 +3371,34 @@ body {
 
 .story-prev { left: 0; }
 .story-next { right: 0; }
+
+/* Description of a story */
+.story-caption-input {
+    width: 100%;
+    margin-top: 12px;
+    padding: 11px 14px;
+    border: 1px solid #cccccc;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
+.story-caption-input:focus {
+    outline: none;
+    border-color: #6c3ce9;
+}
+
+.story-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    padding: 48px 18px 22px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
+    color: #ffffff;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: center;
+    word-wrap: break-word;
+    pointer-events: none;
+}
