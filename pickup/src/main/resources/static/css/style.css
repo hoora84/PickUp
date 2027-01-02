@@ -3402,3 +3402,57 @@ body {
     word-wrap: break-word;
     pointer-events: none;
 }
+
+/* Fields of a post in the Create new window */
+.post-fields {
+    margin-top: 12px;
+}
+
+.create-field {
+    width: 100%;
+    margin-bottom: 10px;
+    padding: 11px 14px;
+    border: 1px solid #cccccc;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.create-field:focus {
+    outline: none;
+    border-color: #6c3ce9;
+}
+
+.create-textarea {
+    height: 90px;
+    resize: none;
+}
+
+.create-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.cp-chip {
+    padding: 6px 13px;
+    background-color: #ffffff;
+    border: 1px solid #cccccc;
+    border-radius: 20px;
+    color: #8a8a8a;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.cp-chip:hover {
+    border-color: #6c3ce9;
+    color: #6c3ce9;
+}
+
+.cp-chip.selected {
+    background-color: #6c3ce9;
+    border-color: #6c3ce9;
+    color: #ffffff;
+}

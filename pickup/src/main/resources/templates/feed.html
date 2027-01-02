@@ -1260,24 +1260,41 @@
         <h2 class="pic-title">Create new</h2>
 
         <div class="create-toolbar">
-            <button type="button" class="pic-secondary create-pick" id="pickFolder">Choose folder</button>
             <button type="button" class="pic-secondary create-pick" id="pickFiles">Select files</button>
-            <input type="file" id="createFiles" accept="image/*,video/*" multiple hidden>
-            <span class="create-note" id="createNote">Choose a photo for your post.</span>
+            <input type="file" id="createFiles" accept="image/*" hidden>
+            <span class="create-note" id="createNote"></span>
             <button type="button" class="pic-primary reel-post" id="reelPostBtn" hidden>Post</button>
         </div>
 
         <div class="create-gallery" id="createGallery">
-            <p class="create-empty" id="createEmpty">Choose a folder or select files to see your newest photos and videos here.</p>
+            <p class="create-empty" id="createEmpty">Select a photo from your computer to see it here.</p>
         </div>
 
         <div class="reel-feed" id="reelFeed" hidden></div>
 
+        <!-- Story: a description -->
         <input type="text" class="story-caption-input" id="storyCaptionInput"
                placeholder="Add a description for your story..." maxlength="200" hidden>
 
-        <div class="create-footer">
-            <button type="button" class="pic-primary" id="createNext" disabled>Next</button>
+        <!-- Post: title, description and topic -->
+        <div class="post-fields" id="postFields" hidden>
+            <input type="text" class="create-field" id="cpTitle" placeholder="Add a title (optional)" maxlength="100">
+            <textarea class="create-field create-textarea" id="cpText"
+                      placeholder="Write a description..." maxlength="500"></textarea>
+
+            <p class="post-label">Choose a topic</p>
+            <div class="create-topics">
+                <button type="button" class="cp-chip" data-topic="Romantic">Romantic</button>
+                <button type="button" class="cp-chip" data-topic="Nature">Nature</button>
+                <button type="button" class="cp-chip" data-topic="Travel">Travel</button>
+                <button type="button" class="cp-chip" data-topic="Food">Food</button>
+                <button type="button" class="cp-chip" data-topic="Music">Music</button>
+                <button type="button" class="cp-chip" data-topic="Friends">Friends</button>
+                <button type="button" class="cp-chip" data-topic="Funny">Funny</button>
+                <button type="button" class="cp-chip" data-topic="Motivation">Motivation</button>
+                <button type="button" class="cp-chip" data-topic="Art">Art</button>
+                <button type="button" class="cp-chip" data-topic="Study">Study</button>
+            </div>
         </div>
 
         <div class="create-tabs">
@@ -1295,69 +1312,54 @@
     const gallery = document.getElementById("createGallery");
     const empty = document.getElementById("createEmpty");
     const note = document.getElementById("createNote");
-    const next = document.getElementById("createNext");
-    const pickFolder = document.getElementById("pickFolder");
     const pickFiles = document.getElementById("pickFiles");
     const postBtn = document.getElementById("reelPostBtn");
     const fileInput = document.getElementById("createFiles");
     const reelFeed = document.getElementById("reelFeed");
     const tabs = document.querySelectorAll(".create-tab");
-    const caption = document.getElementById("storyCaptionInput");
 
-    const MAX_SHOWN = 30;
+    const storyCaption = document.getElementById("storyCaptionInput");
+    const postFields = document.getElementById("postFields");
+    const cpTitle = document.getElementById("cpTitle");
+    const cpText = document.getElementById("cpText");
+    const cpChips = document.querySelectorAll(".cp-chip");
+
     const MAX_VIDEO = 50 * 1024 * 1024;
     const MAX_STORY_PHOTO = 10 * 1024 * 1024;
+    const MAX_POST_PHOTO = 5 * 1024 * 1024;
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
     const VIDEO_EXT = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
     const REEL_EXT = /\.(mp4|m4v|webm|mov)$/i;
 
-    // Browsers other than Chrome and Edge cannot open a folder
-    const foldersSupported = !!window.showDirectoryPicker;
-
     let mode = "post";
-    let selected = null;       // the photo picked on the Post tab
-    let loadedFiles = [];
-    let urls = [];             // small pictures in the grid
-    let chosen = null;         // the file chosen on the Reel or Story tab
+    let chosen = null;        // the file chosen on the current tab
     let chosenUrls = [];
 
     function isImage(f) { return f.type.indexOf("image/") === 0 || IMAGE_EXT.test(f.name); }
     function isVideo(f) { return f.type.indexOf("video/") === 0 || VIDEO_EXT.test(f.name); }
 
-    // The Reel and Story tabs work the same way: one file, then Post
-    function isSingleMode() { return mode === "reel" || mode === "story"; }
-
     function startText() {
         if (mode === "reel") return "Select a video from your computer to see it here.";
         if (mode === "story") return "Select a photo or a video from your computer to see it here.";
-        return foldersSupported
-                ? "Choose a folder or select files to see your newest photos here."
-                : "Select files to see your photos here.";
+        return "Select a photo from your computer to see it here.";
     }
 
-    // Which buttons show depends on the tab and on whether a file is chosen
+    // Select files goes away after a file is chosen, and Post appears on the right
     function updateToolbar() {
-        const hasChosen = isSingleMode() && chosen !== null;
+        const hasChosen = chosen !== null;
+        pickFiles.hidden = hasChosen;
+        postBtn.hidden = !hasChosen;
 
-        pickFolder.hidden = isSingleMode() || !foldersSupported;
-        pickFiles.hidden = hasChosen;               // gone after a file is chosen
-        postBtn.hidden = !hasChosen;                // Post appears on the right
-        next.parentElement.hidden = isSingleMode();
-
-        fileInput.accept = (mode === "reel") ? "video/*" : "image/*,video/*";
-        fileInput.multiple = !isSingleMode();
+        fileInput.accept = (mode === "reel") ? "video/*"
+                         : (mode === "story") ? "image/*,video/*"
+                         : "image/*";
     }
 
-    function updateNext() {
-        if (isSingleMode()) {
-            note.textContent = "";
-        } else {
-            note.textContent = "Choose a photo for your post.";
-            next.disabled = !selected;
-        }
+    // The boxes under the file: a description for a story, the fields for a post
+    function updateFields() {
+        storyCaption.hidden = !(mode === "story" && chosen !== null);
+        postFields.hidden = !(mode === "post" && chosen !== null);
     }
-
-    // ----- Reel and Story tabs: the chosen file fills the box -----
 
     function pauseAll() {
         reelFeed.querySelectorAll("video").forEach(function (v) { v.pause(); });
@@ -1382,6 +1384,7 @@
         });
     }, { root: reelFeed, threshold: 0.6 });
 
+    // The chosen photo or video, shown inside the box
     function makeSlot(file) {
         const url = URL.createObjectURL(file);
         chosenUrls.push(url);
@@ -1414,7 +1417,6 @@
         remove.addEventListener("click", function () {
             resetChosen();
             updateToolbar();
-            updateNext();
         });
 
         bar.appendChild(remove);
@@ -1422,12 +1424,12 @@
         return slot;
     }
 
-    function updateReelMode() {
-        const on = isSingleMode() && chosen !== null;
-        reelFeed.hidden = !on;      // the file takes the place of the list...
-        gallery.hidden = on;        // ...inside the same box
+    function updateBox() {
+        const on = chosen !== null;
+        reelFeed.hidden = !on;      // the file takes the place of the empty box
+        gallery.hidden = on;
+        updateFields();
         if (!on) pauseAll();
-        caption.hidden = !(mode === "story" && chosen !== null);
     }
 
     function renderChosen() {
@@ -1442,9 +1444,8 @@
 
         reelFeed.querySelectorAll("video").forEach(function (v) { observer.observe(v); });
 
-        updateReelMode();
+        updateBox();
         updateToolbar();
-        updateNext();
     }
 
     function resetChosen() {
@@ -1453,11 +1454,17 @@
         chosenUrls = [];
         chosen = null;
         reelFeed.innerHTML = "";
-        caption.value = "";
-        updateReelMode();
+
+        storyCaption.value = "";
+        cpTitle.value = "";
+        cpText.value = "";
+        cpChips.forEach(function (c) { c.classList.remove("selected"); });
+        note.textContent = "";
+
+        updateBox();
     }
 
-    // Choose one file for a reel (video) or a story (photo or video)
+    // Choose one file: a photo for a post, a photo or video for a story, a video for a reel
     function chooseSingle(files) {
         if (mode === "reel") {
             const video = files.find(function (f) { return isVideo(f); });
@@ -1474,7 +1481,8 @@
                 return;
             }
             chosen = video;
-        } else {
+
+        } else if (mode === "story") {
             const file = files.find(function (f) { return isImage(f) || isVideo(f); });
             if (!file) {
                 note.textContent = "Please choose a photo or a video.";
@@ -1500,87 +1508,29 @@
                 }
             }
             chosen = file;
+
+        } else {
+            const photo = files.find(function (f) { return isImage(f); });
+            if (!photo) {
+                note.textContent = "Please choose a photo.";
+                return;
+            }
+            if (!IMAGE_EXT.test(photo.name)) {
+                note.textContent = "Please choose a PNG, JPG, GIF or WEBP photo.";
+                return;
+            }
+            if (photo.size > MAX_POST_PHOTO) {
+                note.textContent = "This photo is too large. The limit is 5 MB.";
+                return;
+            }
+            chosen = photo;
         }
+
+        note.textContent = "";
         renderChosen();
     }
 
-    // ----- Post tab: the grid of small pictures -----
-
-    function render() {
-        urls.forEach(function (u) { URL.revokeObjectURL(u); });
-        urls = [];
-        selected = null;
-        gallery.querySelectorAll(".create-thumb").forEach(function (t) { t.remove(); });
-
-        if (isSingleMode()) {
-            empty.hidden = false;
-            empty.textContent = startText();
-            updateNext();
-            return;
-        }
-
-        const media = loadedFiles
-                .filter(function (f) { return isImage(f); })
-                .sort(function (a, b) { return b.lastModified - a.lastModified; })
-                .slice(0, MAX_SHOWN);
-
-        if (media.length > 0) {
-            empty.hidden = true;
-        } else {
-            empty.hidden = false;
-            empty.textContent = loadedFiles.length === 0 ? startText() : "No photos found there.";
-        }
-
-        media.forEach(function (file) {
-            const url = URL.createObjectURL(file);
-            urls.push(url);
-
-            const thumb = document.createElement("button");
-            thumb.type = "button";
-            thumb.className = "create-thumb";
-
-            const img = document.createElement("img");
-            img.src = url;
-            img.alt = "";
-            thumb.appendChild(img);
-
-            thumb.addEventListener("click", function () {
-                gallery.querySelectorAll(".create-thumb").forEach(function (t) {
-                    t.classList.remove("selected");
-                });
-                thumb.classList.add("selected");
-                selected = file;
-                updateNext();
-            });
-
-            gallery.appendChild(thumb);
-        });
-
-        updateNext();
-    }
-
-    // Choose a folder (Chrome and Edge, only on the Post tab)
-    pickFolder.addEventListener("click", async function () {
-        try {
-            const dir = await window.showDirectoryPicker();
-            const files = [];
-            for await (const entry of dir.values()) {
-                if (entry.kind === "file") {
-                    const file = await entry.getFile();
-                    if (isImage(file)) files.push(file);
-                }
-            }
-            loadedFiles = files;
-            render();
-        } catch (err) {
-            if (err && err.name !== "AbortError") {
-                empty.hidden = false;
-                empty.textContent = "The browser did not allow this folder. Try a subfolder such as Pictures, or use Select files.";
-            }
-        }
-    });
-
-    // Select files (works in every browser)
+    // Select files
     pickFiles.addEventListener("click", function () {
         fileInput.click();
     });
@@ -1588,13 +1538,16 @@
     fileInput.addEventListener("change", function () {
         const files = Array.from(fileInput.files);
         fileInput.value = "";
+        chooseSingle(files);
+    });
 
-        if (isSingleMode()) {
-            chooseSingle(files);
-        } else {
-            loadedFiles = files;
-            render();
-        }
+    // Topics of a post: pick one, click it again to remove it
+    cpChips.forEach(function (chip) {
+        chip.addEventListener("click", function () {
+            const wasSelected = chip.classList.contains("selected");
+            cpChips.forEach(function (c) { c.classList.remove("selected"); });
+            if (!wasSelected) chip.classList.add("selected");
+        });
     });
 
     // Post, Story and Reel tabs
@@ -1603,19 +1556,11 @@
             tabs.forEach(function (t) { t.classList.remove("active"); });
             tab.classList.add("active");
             mode = tab.dataset.mode;
-            resetChosen();
-            render();
-            updateToolbar();
-            updateNext();
-        });
-    });
 
-    // Next (Post tab): continue in the Create post window with the chosen photo
-    next.addEventListener("click", function () {
-        if (mode === "post" && selected && isImage(selected)) {
-            closeCreate();
-            window.openPostWithPhoto(selected);
-        }
+            resetChosen();
+            empty.textContent = startText();
+            updateToolbar();
+        });
     });
 
     function showToast(id) {
@@ -1624,16 +1569,29 @@
         setTimeout(function () { toast.hidden = true; }, 6000);
     }
 
-    // Post (Reel and Story tabs): upload the file
+    // Post: upload the file as a post, a story or a reel
     postBtn.addEventListener("click", function () {
         if (!chosen) return;
 
-        const isReel = (mode === "reel");
-
+        const current = mode;
         const form = new FormData();
-        form.append(isReel ? "video" : "media", chosen);
+        let url;
 
-        if (!isReel) form.append("caption", caption.value.trim());
+        if (current === "reel") {
+            form.append("video", chosen);
+            url = "/reels";
+        } else if (current === "story") {
+            form.append("media", chosen);
+            form.append("caption", storyCaption.value.trim());
+            url = "/stories";
+        } else {
+            const chip = document.querySelector(".cp-chip.selected");
+            form.append("image", chosen);
+            form.append("title", cpTitle.value.trim());
+            form.append("text", cpText.value.trim());
+            form.append("topic", chip ? chip.dataset.topic : "");
+            url = "/posts";
+        }
 
         const headers = {};
         headers[document.querySelector('meta[name="_csrf_header"]').content] =
@@ -1642,21 +1600,30 @@
         postBtn.disabled = true;
         postBtn.textContent = "Posting...";
 
-        fetch(isReel ? "/reels" : "/stories", { method: "POST", headers: headers, body: form })
+        fetch(url, { method: "POST", headers: headers, body: form })
             .then(function (response) {
                 if (!response.ok) throw new Error("failed");
                 closeCreate();
-                if (isReel) {
+
+                if (current === "reel") {
                     showToast("reelToast");
-                } else {
+                } else if (current === "story") {
                     showToast("storyToast");
                     document.dispatchEvent(new CustomEvent("storiesrefresh"));
+                } else {
+                    // Reload the feed so the new post shows in the third card
+                    sessionStorage.setItem("justPosted", "1");
+                    location.reload();
                 }
             })
             .catch(function () {
-                alert(isReel
-                        ? "Could not share your reel. The video must be an MP4, WEBM or MOV file under 50 MB."
-                        : "Could not share your story. Use a photo (PNG, JPG, GIF, WEBP) under 10 MB or a video (MP4, WEBM, MOV) under 50 MB.");
+                if (current === "reel") {
+                    alert("Could not share your reel. The video must be an MP4, WEBM or MOV file under 50 MB.");
+                } else if (current === "story") {
+                    alert("Could not share your story. Use a photo (PNG, JPG, GIF, WEBP) under 10 MB or a video (MP4, WEBM, MOV) under 50 MB.");
+                } else {
+                    alert("Could not share your post. Use a PNG, JPG, GIF or WEBP photo under 5 MB.");
+                }
             })
             .finally(function () {
                 postBtn.disabled = false;
@@ -1668,13 +1635,11 @@
         modal.hidden = true;
         resetChosen();        // stops the video
         updateToolbar();
-        updateNext();
     }
 
     document.getElementById("createBtn").addEventListener("click", function () {
         modal.hidden = false;
         updateToolbar();
-        updateNext();
     });
 
     document.getElementById("createClose").addEventListener("click", closeCreate);
@@ -1690,7 +1655,7 @@
     // Start
     empty.textContent = startText();
     updateToolbar();
-    updateNext();
+    updateFields();
 })();
 </script>
 
